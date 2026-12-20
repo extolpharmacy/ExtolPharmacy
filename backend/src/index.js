@@ -21,7 +21,7 @@ const allowedOrigins = (process.env.FRONTEND_URL || '')
 app.use(cors({
   origin(origin, callback) {
     // Permit non-browser clients (curl, server-to-server) and configured frontends.
-    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
     return callback(new Error('Origin is not allowed by CORS'));
