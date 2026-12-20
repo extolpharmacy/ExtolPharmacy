@@ -1,6 +1,6 @@
 /* Set this to your deployed Express API origin when frontend and backend are hosted separately.
    Keep it as '' when the frontend and API share the same origin. */
-window.API_BASE_URL = window.API_BASE_URL || 'https://extolpharmacy-api.vercel.app';
+window.API_BASE_URL = window.API_BASE_URL || 'https://extolpharmacy-api.onrender.com';
 
 (() => {
   const TOKEN_KEY = 'pharmcare_token';
