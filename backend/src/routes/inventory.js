@@ -1,0 +1,189 @@
+const express = require('express');
+const { pool, query } = require('../db');
+const { requireAuth, allowRoles } = require('../middleware/auth');
+
+const router = express.Router();
+router.use(requireAuth);
+
+function positiveInteger(value, field) {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw Object.assign(new Error(`${field} must be a positive whole number`), { status: 400 });
+  }
+  return number;
+}
+
+function toBaseUnits(quantity, unit, unitsPerSachet, sachetsPerPack) {
+  const factors = {
+    unit: 1,
+    sachet: unitsPerSachet,
+    pack: unitsPerSachet * sachetsPerPack
+  };
+  if (!Object.prototype.hasOwnProperty.call(factors, unit)) {
+    throw Object.assign(new Error('quantity_unit must be pack, sachet, or unit'), { status: 400 });
+  }
+  const total = quantity * factors[unit];
+  if (!Number.isSafeInteger(total) || total > 2147483647) {
+    throw Object.assign(new Error('Converted quantity exceeds supported stock range'), { status: 400 });
+  }
+  return total;
+}
+
+router.get('/', async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT
+          d.*,
+          COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expiry_date >= CURRENT_DATE), 0)::BIGINT
+            AS available_base_units,
+          MIN(b.expiry_date) FILTER (
+            WHERE b.expiry_date >= CURRENT_DATE AND b.quantity_remaining > 0
+          ) AS nearest_expiry,
+          COUNT(b.id) FILTER (WHERE b.expiry_date >= CURRENT_DATE AND b.quantity_remaining > 0)::INT
+            AS active_batch_count,
+          (COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expiry_date >= CURRENT_DATE), 0)
+            <= d.reorder_threshold) AS low_stock,
+          (COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expiry_date >= CURRENT_DATE), 0)::BIGINT
+            / (d.units_per_sachet::BIGINT * d.sachets_per_pack)) AS full_packs,
+          ((COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expiry_date >= CURRENT_DATE), 0)::BIGINT
+            % (d.units_per_sachet::BIGINT * d.sachets_per_pack))
+            / d.units_per_sachet::BIGINT) AS full_sachets,
+          (COALESCE(SUM(b.quantity_remaining) FILTER (WHERE b.expiry_date >= CURRENT_DATE), 0)::BIGINT
+            % d.units_per_sachet::BIGINT) AS loose_units
+       FROM drugs d
+       LEFT JOIN drug_batches b ON b.drug_id = d.id
+       GROUP BY d.id
+       ORDER BY d.generic_name, d.brand_name`
+    );
+    return res.json({ inventory: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const {
+      sku, generic_name, brand_name = null, dosage_form, category = null,
+      unit_price, reorder_threshold = 0, is_cold_chain = false, is_controlled = false,
+      units_per_sachet = 1, sachets_per_pack = 1,
+      opening_quantity = 0, opening_quantity_unit = 'unit',
+      batch_number = null, expiry_date = null, cost_price = 0, supplier_id = null
+    } = req.body || {};
+
+    if (!sku || !generic_name || !dosage_form || unit_price === undefined) {
+      return res.status(400).json({ error: 'sku, generic_name, dosage_form, and unit_price are required' });
+    }
+
+    const ups = positiveInteger(units_per_sachet, 'units_per_sachet');
+    const spp = positiveInteger(sachets_per_pack, 'sachets_per_pack');
+    const openingQty = Number(opening_quantity);
+    if (!Number.isSafeInteger(openingQty) || openingQty < 0) {
+      return res.status(400).json({ error: 'opening_quantity must be a non-negative whole number' });
+    }
+    if (openingQty > 0 && (!batch_number || !expiry_date)) {
+      return res.status(400).json({ error: 'batch_number and expiry_date are required for opening stock' });
+    }
+
+    const baseQty = openingQty ? toBaseUnits(openingQty, opening_quantity_unit, ups, spp) : 0;
+
+    await client.query('BEGIN');
+    const drugResult = await client.query(
+      `INSERT INTO drugs
+        (sku, generic_name, brand_name, dosage_form, category, unit_price,
+         reorder_threshold, is_cold_chain, is_controlled, units_per_sachet, sachets_per_pack)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       RETURNING *`,
+      [sku, generic_name, brand_name, dosage_form, category, unit_price,
+       reorder_threshold, Boolean(is_cold_chain), Boolean(is_controlled), ups, spp]
+    );
+
+    let batch = null;
+    if (openingQty > 0) {
+      const batchResult = await client.query(
+        `INSERT INTO drug_batches
+          (drug_id, batch_number, expiry_date, quantity_remaining, cost_price, supplier_id)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         RETURNING *`,
+        [drugResult.rows[0].id, batch_number, expiry_date, baseQty, cost_price, supplier_id]
+      );
+      batch = batchResult.rows[0];
+    }
+
+    await client.query('COMMIT');
+    return res.status(201).json({ drug: drugResult.rows[0], opening_batch: batch });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (error.code === '23505') return res.status(409).json({ error: 'SKU or batch number already exists for this drug' });
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { quantity, quantity_unit = 'unit', reason } = req.body || {};
+    const adjustment = Number(quantity);
+    if (!Number.isSafeInteger(adjustment) || adjustment === 0) {
+      return res.status(400).json({ error: 'quantity must be a non-zero whole number; use a negative value to remove stock' });
+    }
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({ error: 'A reason for the stock adjustment is required' });
+    }
+
+    await client.query('BEGIN');
+    const batchResult = await client.query(
+      `SELECT b.*, d.units_per_sachet, d.sachets_per_pack
+         FROM drug_batches b
+         JOIN drugs d ON d.id = b.drug_id
+        WHERE b.id = $1
+        FOR UPDATE OF b`,
+      [req.params.id]
+    );
+
+    if (!batchResult.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Batch not found' });
+    }
+
+    const batch = batchResult.rows[0];
+    const factor = quantity_unit === 'pack'
+      ? batch.units_per_sachet * batch.sachets_per_pack
+      : quantity_unit === 'sachet'
+        ? batch.units_per_sachet
+        : quantity_unit === 'unit' ? 1 : null;
+
+    if (!factor) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'quantity_unit must be pack, sachet, or unit' });
+    }
+
+    const delta = adjustment * factor;
+    const updated = await client.query(
+      `UPDATE drug_batches
+          SET quantity_remaining = quantity_remaining + $1
+        WHERE id = $2 AND quantity_remaining + $1 >= 0
+        RETURNING *`,
+      [delta, req.params.id]
+    );
+
+    if (!updated.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Adjustment would make batch stock negative' });
+    }
+
+    await client.query('COMMIT');
+    return res.json({ batch: updated.rows[0], adjustment_base_units: delta, reason: reason.trim() });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+module.exports = router;
+

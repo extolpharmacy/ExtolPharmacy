@@ -1,0 +1,98 @@
+const express = require('express');
+const { query } = require('../db');
+const { requireAuth } = require('../middleware/auth');
+
+const router = express.Router();
+router.use(requireAuth);
+
+router.get('/', async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT p.*,
+              COUNT(DISTINCT s.id)::INT AS sale_count,
+              COALESCE(SUM(s.total_amount), 0)::NUMERIC(12,2) AS lifetime_spend,
+              COUNT(DISTINCT rx.id)::INT AS prescription_count
+         FROM patients p
+         LEFT JOIN sales s ON s.patient_id = p.id
+         LEFT JOIN prescriptions rx ON rx.patient_id = p.id
+        GROUP BY p.id
+        ORDER BY p.created_at DESC`
+    );
+    return res.json({ customers: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/:id/timeline', async (req, res, next) => {
+  try {
+    const patient = await query(
+      `SELECT id, full_name, phone, date_of_birth, allergies, chronic_conditions, created_at
+         FROM patients WHERE id = $1`,
+      [req.params.id]
+    );
+    if (!patient.rowCount) return res.status(404).json({ error: 'Customer not found' });
+
+    const [sales, prescriptions] = await Promise.all([
+      query(
+        `SELECT s.id, s.receipt_number, s.payment_method, s.total_amount, s.created_at,
+                COALESCE(json_agg(json_build_object(
+                  'drug_id', si.drug_id, 'drug_name', COALESCE(d.brand_name, d.generic_name),
+                  'quantity', si.quantity, 'quantity_unit', si.quantity_unit,
+                  'quantity_in_base_units', si.quantity_in_base_units,
+                  'subtotal', si.subtotal
+                )) FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS items
+           FROM sales s
+           LEFT JOIN sale_items si ON si.sale_id = s.id
+           LEFT JOIN drugs d ON d.id = si.drug_id
+          WHERE s.patient_id = $1
+          GROUP BY s.id
+          ORDER BY s.created_at DESC`,
+        [req.params.id]
+      ),
+      query(
+        `SELECT id, rx_number, prescriber_name, medication_details, clinical_notes,
+                interaction_flag, status, created_at
+           FROM prescriptions
+          WHERE patient_id = $1
+          ORDER BY created_at DESC`,
+        [req.params.id]
+      )
+    ]);
+
+    const timeline = [
+      ...sales.rows.map((entry) => ({ type: 'sale', date: entry.created_at, ...entry })),
+      ...prescriptions.rows.map((entry) => ({ type: 'prescription', date: entry.created_at, ...entry }))
+    ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    return res.json({ customer: patient.rows[0], timeline });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const {
+      full_name, phone = null, date_of_birth = null,
+      allergies = null, chronic_conditions = null
+    } = req.body || {};
+
+    if (!full_name || typeof full_name !== 'string') {
+      return res.status(400).json({ error: 'full_name is required' });
+    }
+
+    const result = await query(
+      `INSERT INTO patients (full_name, phone, date_of_birth, allergies, chronic_conditions)
+       VALUES ($1,$2,$3,$4,$5)
+       RETURNING *`,
+      [full_name.trim(), phone, date_of_birth, allergies, chronic_conditions]
+    );
+    return res.status(201).json({ customer: result.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+module.exports = router;
+

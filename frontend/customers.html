@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Customers | ExtolPharmacy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script><script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    .drawer-backdrop{position:fixed;inset:0;background:#0F172A66;z-index:70;opacity:0;pointer-events:none;transition:.2s}
+    .drawer-backdrop.open{opacity:1;pointer-events:auto}
+    .clinical-drawer{position:fixed;z-index:71;right:0;top:0;height:100vh;width:min(620px,100%);background:#fff;border-left:1px solid var(--line);transform:translateX(102%);transition:transform .25s;display:flex;flex-direction:column;box-shadow:-20px 0 60px #0F172A18}
+    .clinical-drawer.open{transform:none}.drawer-head{padding:22px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:15px}
+    .drawer-body{padding:22px 24px;overflow:auto}.timeline-item{position:relative;padding:0 0 22px 22px;border-left:1px solid #CBD5E1;margin-left:7px}
+    .timeline-item:before{content:"";position:absolute;left:-5px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--teal);border:2px solid white;box-shadow:0 0 0 1px var(--teal)}
+    .timeline-item:last-child{border-left-color:transparent}.detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    @media(max-width:520px){.detail-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div id="page-content">
+  <div class="page-heading"><div><h2>Patient directory</h2><p>Patient profiles, clinical notes and dispensing history.</p></div><button class="btn btn-primary" id="add-patient"><i data-lucide="user-plus"></i>Add Patient</button></div>
+  <div class="toolbar"><input class="field search" id="search" placeholder="Search name, phone or patient ID…"><span class="muted small" id="count">Loading patients…</span></div>
+  <div class="card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Date of birth</th><th>Allergies</th><th>Conditions</th><th></th></tr></thead><tbody id="patients"><tr><td colspan="6" class="empty-state">Loading patient records…</td></tr></tbody></table></div></div>
+</div>
+
+<div class="modal-backdrop" id="patient-modal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="patient-modal-title">
+  <div class="modal-head"><h3 id="patient-modal-title">Add patient</h3><button class="icon-button" data-close="patient-modal" aria-label="Close"><i data-lucide="x"></i></button></div>
+  <form id="patient-form"><div class="form-grid">
+    <div class="form-group full"><label class="field-label">Full name *</label><input class="field" name="full_name" required maxlength="160"></div>
+    <div class="form-group"><label class="field-label">Phone</label><input class="field" name="phone" type="tel" maxlength="40"></div>
+    <div class="form-group"><label class="field-label">Date of birth</label><input class="field" name="date_of_birth" type="date"></div>
+    <div class="form-group full"><label class="field-label">Known allergies</label><textarea class="field" name="allergies" rows="2" placeholder="Separate entries with commas"></textarea></div>
+    <div class="form-group full"><label class="field-label">Chronic conditions</label><textarea class="field" name="chronic_conditions" rows="2" placeholder="Separate entries with commas"></textarea></div>
+  </div><div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close="patient-modal">Cancel</button><button class="btn btn-primary" type="submit">Save patient</button></div></form>
+</div></div>
+
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="clinical-drawer" id="clinical-drawer" aria-label="Patient clinical timeline">
+  <div class="drawer-head"><div><div class="eyebrow">PATIENT RECORD</div><h2 class="text-lg font-bold mt-1" id="drawer-name">Clinical timeline</h2><p class="muted text-xs mt-1" id="drawer-meta"></p></div><button class="icon-button" id="close-drawer" aria-label="Close timeline"><i data-lucide="x"></i></button></div>
+  <div class="drawer-body" id="drawer-content"><div class="empty-state">Select a patient to view their clinical timeline.</div></div>
+</aside>
+
+<script src="/js/api.js"></script><script src="/js/shell.js"></script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let patients = [];
+  const listFrom = data => Array.isArray(data) ? data : (data.patients || data.items || data.data || []);
+  function openModal(){ $('#patient-modal').classList.add('open'); }
+  function closeModal(){ $('#patient-modal').classList.remove('open'); }
+  function render(){
+    const q = $('#search').value.trim().toLowerCase();
+    const rows = patients.filter(p => [p.full_name,p.phone,p.id].some(v=>String(v||'').toLowerCase().includes(q)));
+    $('#count').textContent = `${rows.length} patient${rows.length===1?'':'s'}`;
+    $('#patients').innerHTML = rows.length ? rows.map(p=>`<tr>
+      <td><b>${esc(p.full_name)}</b><div class="muted small mono">${esc(String(p.id||'').slice(0,12))}</div></td>
+      <td>${esc(p.phone||'—')}</td><td>${p.date_of_birth?esc(new Date(p.date_of_birth).toLocaleDateString()):'—'}</td>
+      <td>${p.allergies?`<span class="pill pill-amber">${esc(p.allergies)}</span>`:'<span class="muted">None recorded</span>'}</td>
+      <td>${esc(p.chronic_conditions||'—')}</td><td><button class="btn" data-timeline="${esc(p.id)}">Clinical timeline <i data-lucide="arrow-up-right"></i></button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="empty-state">No matching patients found.</td></tr>';
+    window.lucide?.createIcons();
+  }
+  async function load(){
+    try { patients = listFrom(await PharmAPI.api('/api/customers')); render(); }
+    catch(e){ $('#patients').innerHTML=`<tr><td colspan="6" class="empty-state">${esc(e.message)}</td></tr>`; PharmAPI.toast(e.message,'error'); }
+  }
+  async function timeline(id){
+    $('#clinical-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open');
+    $('#drawer-content').innerHTML='<div class="empty-state">Loading clinical history…</div>';
+    const p = patients.find(x=>String(x.id)===String(id));
+    $('#drawer-name').textContent = p?.full_name || 'Clinical timeline';
+    $('#drawer-meta').textContent = [p?.phone,p?.date_of_birth?`DOB ${new Date(p.date_of_birth).toLocaleDateString()}`:null].filter(Boolean).join(' · ');
+    try{
+      const result = await PharmAPI.api(`/api/customers/${encodeURIComponent(id)}/timeline`);
+      const events = Array.isArray(result)?result:(result.timeline||result.events||result.items||[]);
+      const profile = result.patient || p || {};
+      const allergies = profile.allergies || p?.allergies || 'None recorded';
+      const conditions = profile.chronic_conditions || p?.chronic_conditions || 'None recorded';
+      $('#drawer-content').innerHTML = `<div class="alert mb-4"><b>Allergies:</b> ${esc(allergies)}</div>
+        <div class="card mb-5"><div class="card-title mb-3">Clinical profile</div><div class="detail-grid">
+          <div><div class="stat-label">Patient</div><b>${esc(profile.full_name||p?.full_name||'—')}</b></div>
+          <div><div class="stat-label">Phone</div><b>${esc(profile.phone||p?.phone||'—')}</b></div>
+          <div><div class="stat-label">Chronic conditions</div><b>${esc(conditions)}</b></div>
+          <div><div class="stat-label">Date of birth</div><b>${profile.date_of_birth?esc(new Date(profile.date_of_birth).toLocaleDateString()):'—'}</b></div>
+        </div></div><div class="card-title mb-4">Clinical activity</div>
+        ${events.length?events.map(ev=>`<div class="timeline-item"><div class="flex justify-between gap-3"><b>${esc(ev.title||ev.type||ev.event_type||'Patient activity')}</b><span class="muted small">${ev.created_at||ev.date?esc(new Date(ev.created_at||ev.date).toLocaleString()):''}</span></div><p class="muted text-xs mt-2 whitespace-pre-wrap">${esc(ev.description||ev.notes||ev.clinical_notes||ev.medication_details||ev.details||'No additional details')}</p>${ev.status?`<span class="pill pill-slate mt-2">${esc(ev.status)}</span>`:''}</div>`).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
+    }catch(e){ $('#drawer-content').innerHTML=`<div class="alert">${esc(e.message)}</div>`; }
+  }
+  $('#add-patient').addEventListener('click',openModal);
+  document.querySelectorAll('[data-close="patient-modal"]').forEach(b=>b.addEventListener('click',closeModal));
+  $('#patient-modal').addEventListener('click',e=>{if(e.target.id==='patient-modal')closeModal()});
+  $('#patient-form').addEventListener('submit',async e=>{
+    e.preventDefault(); const body=Object.fromEntries(new FormData(e.currentTarget).entries());
+    Object.keys(body).forEach(k=>{if(!body[k])body[k]=null});
+    const btn=e.currentTarget.querySelector('[type=submit]');btn.disabled=true;
+    try{await PharmAPI.api('/api/customers',{method:'POST',body});PharmAPI.toast('Patient added','success');e.currentTarget.reset();closeModal();await load();}
+    catch(err){PharmAPI.toast(err.message,'error')}finally{btn.disabled=false}
+  });
+  $('#search').addEventListener('input',render);
+  $('#patients').addEventListener('click',e=>{const b=e.target.closest('[data-timeline]');if(b)timeline(b.dataset.timeline)});
+  function closeDrawer(){$('#clinical-drawer').classList.remove('open');$('#drawer-backdrop').classList.remove('open')}
+  $('#close-drawer').addEventListener('click',closeDrawer);$('#drawer-backdrop').addEventListener('click',closeDrawer);
+  load();
+})();
+</script>
+</body></html>
