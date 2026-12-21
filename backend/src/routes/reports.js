@@ -162,6 +162,7 @@ router.get('/advanced', async (req, res, next) => {
       cost_of_goods_sold_known: Number(profit.rows[0].known_cost || 0),
       procurement_cash_paid: Number(procurementSummary.rows[0].cash_paid || 0),
       other_expenses: Number(other.other_expenses || 0),
+      unclassified_other_expenses: Math.max(0, Number(other.other_expenses || 0) - Number(other.operating_expenses || 0) - Number(other.capital_expenditure || 0)),
       other_income_tax_recorded: Number(other.other_income_tax_recorded || 0),
       other_expense_tax_recorded: Number(other.other_expense_tax_recorded || 0),
       operating_expenses: operatingExpenses,
