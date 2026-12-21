@@ -137,7 +137,7 @@ router.get('/advanced', async (req, res, next) => {
       query(`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,d.reorder_threshold,COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)::BIGINT AS available FROM drugs d LEFT JOIN drug_batches b ON b.drug_id=d.id GROUP BY d.id HAVING COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)<=d.reorder_threshold ORDER BY available`),
       query(`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,b.batch_number,b.expiry_date,b.quantity_remaining,CASE WHEN b.expiry_date<CURRENT_DATE THEN 'Expired' ELSE 'Expiring soon' END AS status FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.quantity_remaining>0 AND b.expiry_date<=CURRENT_DATE+INTERVAL '90 days' ORDER BY b.expiry_date`),
       query(`SELECT p.full_name AS patient,p.phone,COUNT(s.id)::INT AS unpaid_sales,COALESCE(SUM(s.total_amount-COALESCE(pay.paid,0)),0)::NUMERIC(14,2) AS balance_due FROM patients p JOIN sales s ON s.patient_id=p.id LEFT JOIN LATERAL(SELECT SUM(amount) AS paid FROM sale_payments WHERE sale_id=s.id) pay ON TRUE GROUP BY p.id HAVING SUM(s.total_amount-COALESCE(pay.paid,0))>0.009 ORDER BY balance_due DESC`),
-      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure, COUNT(*)::INT AS transaction_count FROM other_financial_transactions WHERE transaction_date >= $1::date AND transaction_date <= $2::date`,p)
+      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure, COALESCE(SUM(amount_paid) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS income_cash_received, COALESCE(SUM(amount_paid) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS expense_cash_paid, COUNT(*)::INT AS transaction_count FROM other_financial_transactions WHERE transaction_date >= $1::date AND transaction_date <= $2::date`,p)
     ]);
     const other = otherFinancials.rows[0];
     const knownGrossProfit = Number(profit.rows[0].known_gross_profit || 0);
@@ -153,6 +153,8 @@ router.get('/advanced', async (req, res, next) => {
       operating_expenses: operatingExpenses,
       capital_expenditure: Number(other.capital_expenditure || 0),
       known_gross_profit: knownGrossProfit,
+      other_income_cash_received: Number(other.income_cash_received || 0),
+      other_expense_cash_paid: Number(other.expense_cash_paid || 0),
       estimated_operating_result: fullyCosted ? knownGrossProfit + otherIncome - operatingExpenses : null,
       gross_profit_cost_coverage: { lines: Number(profit.rows[0].lines || 0), costed_lines: Number(profit.rows[0].costed_lines || 0), complete: fullyCosted }
     };
