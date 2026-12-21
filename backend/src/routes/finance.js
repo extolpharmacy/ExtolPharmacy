@@ -47,7 +47,7 @@ function values(body) {
   return [
     body.transaction_date || new Date().toISOString().slice(0, 10),
     body.transaction_type, String(body.category).trim(), String(body.description).trim(),
-    gross, tax, Number(body.net_amount ?? (gross - tax)),
+    gross, tax, net,
     body.tax_treatment || 'not_applicable', !(body.tax_inclusive === false || body.tax_inclusive === 'false'),
     body.transaction_type === 'expense' ? (body.expense_class || 'operating') : null,
     Number(body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? due : 0)),
