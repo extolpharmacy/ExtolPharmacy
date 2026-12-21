@@ -159,6 +159,7 @@ router.get('/advanced', async (req, res, next) => {
       other_income_cash_received: Number(other.income_cash_received || 0),
       other_expense_cash_paid: Number(other.expense_cash_paid || 0),
       sales_cash_received: Number(salesCashReceived.rows[0].sales_cash_received || 0),
+      tracked_net_cash_movement: Number(salesCashReceived.rows[0].sales_cash_received || 0) + Number(other.income_cash_received || 0) - Number(procurementSummary.rows[0].cash_paid || 0) - Number(other.expense_cash_paid || 0),
       estimated_operating_result: fullyCosted ? knownGrossProfit + otherIncome - operatingExpenses : null,
       gross_profit_cost_coverage: { lines: Number(profit.rows[0].lines || 0), costed_lines: Number(profit.rows[0].costed_lines || 0), complete: fullyCosted }
     };
