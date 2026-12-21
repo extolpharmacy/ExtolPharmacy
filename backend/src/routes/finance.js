@@ -116,12 +116,4 @@ router.patch('/:id', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.delete('/:id', allowRoles('pharmacist'), async (req, res, next) => {
-  try {
-    const result = await query('DELETE FROM other_financial_transactions WHERE id=$1 RETURNING id', [req.params.id]);
-    if (!result.rowCount) return res.status(404).json({ error: 'Transaction not found.' });
-    res.json({ success: true });
-  } catch (error) { next(error); }
-});
-
 module.exports = router;
