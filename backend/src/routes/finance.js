@@ -67,7 +67,7 @@ router.get('/', async (req, res, next) => {
   try {
     const from = req.query.from || '1900-01-01';
     const to = req.query.to || '2999-12-31';
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(to) || from > to)
+    if (!/^\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\d{4}-\\d{2}-\\d{2}$/.test(to) || from > to)
       return res.status(400).json({ error: 'A valid date range is required.' });
     const [rows, totals] = await Promise.all([
       query(`${SELECT} WHERE t.transaction_date BETWEEN $1::date AND $2::date ORDER BY t.transaction_date DESC,t.created_at DESC LIMIT 10000`, [from, to]),
