@@ -11,6 +11,15 @@
     ['/reports', 'ChartNoAxesCombined', 'Reports'],
     ['/settings', 'Settings', 'Settings']
   ];
+  const role = user?.role || 'cashier';
+  const access = {
+    administrator: routes.map(r => r[0]),
+    pharmacist: routes.map(r => r[0]),
+    technologist: ['/dashboard','/inventory','/procurement','/customers'],
+    cashier: ['/dashboard','/checkout','/customers','/inventory'],
+    accountant: ['/dashboard','/finance','/reports','/procurement']
+  };
+  const visibleRoutes = routes.filter(([url]) => (access[role] || []).includes(url));
   const title = routes.find(([url]) => url === path)?.[2] || 'Dashboard';
 
   const savedTheme = localStorage.getItem('extol-theme') || 'light';
@@ -26,7 +35,7 @@
       </a>
       <div class="nav-label">WORKSPACE</div>
       <nav class="side-nav">
-        ${routes.map(([url, icon, label]) => `
+        ${visibleRoutes.map(([url, icon, label]) => `
           <a class="nav-link ${path === url ? 'active' : ''}" href="${url}.html">
             <i data-lucide="${icon}"></i><span>${label}</span>
           </a>`).join('')}
