@@ -9,7 +9,7 @@ router.get('/summary', async (req, res, next) => {
   try {
     const [
       salesToday, salesMonth, salesWeek, stock, alerts,
-      hourly, daily, topDrugs, procurementMonth
+      hourly, daily, topDrugs, procurementMonth, otherFinancialMonth, procurementPaymentsMonth, grossProfitMonth
     ] = await Promise.all([
       query(
         `SELECT COUNT(*)::INT AS transactions,
@@ -93,6 +93,10 @@ router.get('/summary', async (req, res, next) => {
           WHERE created_at >= date_trunc('month', CURRENT_DATE)
             AND status = 'received'`
       ),
+      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses FROM other_financial_transactions WHERE transaction_date >= date_trunc('month', CURRENT_DATE)`),
+      query(`SELECT COALESCE(SUM(amount),0)::NUMERIC(14,2) AS cash_paid FROM purchase_order_payments WHERE payment_date >= date_trunc('month', CURRENT_DATE)`),
+      query(`SELECT COUNT(*)::INT AS lines,COUNT(cost_price_at_sale)::INT AS costed_lines,COALESCE(SUM(subtotal-cost_price_at_sale*quantity_in_base_units),0)::NUMERIC(14,2) AS known_gross_profit FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.created_at >= date_trunc('month', CURRENT_DATE)`)
+
     ]);
 
     return res.json({
@@ -102,7 +106,10 @@ router.get('/summary', async (req, res, next) => {
         this_month: salesMonth.rows[0],
         inventory: stock.rows[0],
         alerts: alerts.rows[0],
-        procurement_this_month: procurementMonth.rows[0]
+        procurement_this_month: procurementMonth.rows[0],
+        other_financials_this_month: otherFinancialMonth.rows[0],
+        supplier_payments_this_month: procurementPaymentsMonth.rows[0],
+        known_gross_profit_this_month: grossProfitMonth.rows[0]
       },
       analytics: {
         sales_by_hour_last_30_days: hourly.rows,
