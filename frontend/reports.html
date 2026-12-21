@@ -40,9 +40,9 @@
  function table(target,headers,rows,empty='No records found.'){
   $(target).innerHTML=rows.length?'<table class="report-table"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty-state">'+empty+'</div>';
  }
- function renderChart(daily,orders,from,to){
+ function renderChart(daily,spendDaily,from,to){
   const byDay={};daily.forEach(x=>byDay[String(x.date).slice(0,10)]=Number(x.revenue||0));
-  const spendDay={};orders.filter(x=>x.status==='received').forEach(x=>{const k=String(x.created_at).slice(0,10);spendDay[k]=(spendDay[k]||0)+Number(x.total_amount||0)});
+  const spendDay={};spendDaily.forEach(x=>spendDay[String(x.date).slice(0,10)]=Number(x.spend||0));
   const dates=[];let cursor=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');
   while(cursor<=end&&dates.length<93){dates.push(localDate(cursor));cursor.setDate(cursor.getDate()+1)}
   let rev=0,spend=0;const points=dates.map(d=>{rev+=byDay[d]||0;spend+=spendDay[d]||0;return{d,rev,spend}});
@@ -51,14 +51,14 @@
  }
  function render(d){
   report=d;const sales=d.sales||{},proc=d.procurement||{},inv=d.inventory||{},p=d.profit||{};
-  $('#revenue').textContent=money(sales.summary?.revenue);$('#spend').textContent=money((proc.orders||[]).filter(x=>x.status==='received').reduce((a,x)=>a+Number(x.total_amount||0),0));
+  $('#revenue').textContent=money(sales.summary?.revenue);$('#spend').textContent=money(proc.summary?.spend);
   $('#transactions').textContent=num(sales.summary?.transactions);
-  $('#units').textContent=num((sales.top_drugs||[]).reduce((a,x)=>a+Number(x.units_sold||0),0));
+  $('#units').textContent=num(sales.summary?.units_sold);
   $('#range-note').textContent=(sales.summary?.transactions||0)+' sales';
   $('#profit').textContent=money(p.known_gross_profit);$('#profit-sales').textContent=money(p.sales_value);$('#profit-cost').textContent=money(p.known_cost);
   $('#profit-note').textContent=(p.costed_lines||0)+' of '+(p.lines||0)+' sale lines have a verifiable batch cost snapshot. Profit shown covers only those costed lines.';
   $('#stock-cost').textContent=money(inv.valuation?.cost_value);$('#stock-retail').textContent=money(inv.valuation?.retail_value);$('#stock-units').textContent=num(inv.valuation?.units);
-  renderChart(sales.daily||[],proc.orders||[],$('#from').value,$('#to').value);
+  renderChart(sales.daily||[],proc.daily||[],$('#from').value,$('#to').value);
   table('#cashier-table',['Cashier','Transactions','Revenue'],(sales.by_cashier||[]).map(x=>'<tr><td>'+esc(x.cashier)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
   table('#payment-table',['Method','Transactions','Revenue'],(sales.by_payment_method||[]).map(x=>'<tr><td>'+esc(x.payment_method)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
   table('#top-table',['Medicine','SKU','Units','Sales'],(sales.top_drugs||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.sku)+'</td><td>'+num(x.units_sold)+'</td><td>'+money(x.sales_value)+'</td></tr>'));
