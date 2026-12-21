@@ -9,7 +9,7 @@ router.get('/summary', async (req, res, next) => {
   try {
     const [
       salesToday, salesMonth, salesWeek, stock, alerts,
-      hourly, daily, topDrugs, procurementMonth, prescriptions
+      hourly, daily, topDrugs, procurementMonth
     ] = await Promise.all([
       query(
         `SELECT COUNT(*)::INT AS transactions,
@@ -93,12 +93,6 @@ router.get('/summary', async (req, res, next) => {
           WHERE created_at >= date_trunc('month', CURRENT_DATE)
             AND status = 'received'`
       ),
-      query(
-        `SELECT status, COUNT(*)::INT AS count
-           FROM prescriptions
-          GROUP BY status
-          ORDER BY status`
-      )
     ]);
 
     return res.json({
@@ -108,8 +102,7 @@ router.get('/summary', async (req, res, next) => {
         this_month: salesMonth.rows[0],
         inventory: stock.rows[0],
         alerts: alerts.rows[0],
-        procurement_this_month: procurementMonth.rows[0],
-        prescriptions: prescriptions.rows
+        procurement_this_month: procurementMonth.rows[0]
       },
       analytics: {
         sales_by_hour_last_30_days: hourly.rows,
@@ -129,7 +122,7 @@ router.get('/advanced', async (req, res, next) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to)
       return res.status(400).json({ error: 'A valid date range is required' });
     const p=[from,to];
-    const [daily,spendDaily,summary,cashiers,payments,top,profit,suppliers,orders,procurementSummary,valuation,low,expiry,balances]=await Promise.all([
+    const [daily,spendDaily,summary,cashiers,payments,top,profit,suppliers,orders,procurementSummary,valuation,low,expiry,balances,otherFinancials]=await Promise.all([
       query(`SELECT created_at::date AS date,COALESCE(SUM(total_amount),0)::NUMERIC(14,2) AS revenue FROM sales WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day' GROUP BY 1 ORDER BY 1`,p),
       query(`SELECT created_at::date AS date,COALESCE(SUM(total_amount),0)::NUMERIC(14,2) AS spend FROM purchase_orders WHERE status='received' AND created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day' GROUP BY 1 ORDER BY 1`,p),
       query(`SELECT COUNT(*)::INT AS transactions,COALESCE(SUM(s.total_amount),0)::NUMERIC(14,2) AS revenue,COALESCE((SELECT SUM(si.quantity_in_base_units) FROM sale_items si JOIN sales sx ON sx.id=si.sale_id WHERE sx.created_at >= $1::date AND sx.created_at < $2::date+INTERVAL '1 day'),0)::BIGINT AS units_sold FROM sales s WHERE s.created_at >= $1::date AND s.created_at < $2::date+INTERVAL '1 day'`,p),
@@ -143,9 +136,27 @@ router.get('/advanced', async (req, res, next) => {
       query(`SELECT COALESCE(SUM(b.quantity_remaining*b.cost_price),0)::NUMERIC(14,2) AS cost_value,COALESCE(SUM(b.quantity_remaining*d.unit_price),0)::NUMERIC(14,2) AS retail_value,COALESCE(SUM(b.quantity_remaining),0)::BIGINT AS units FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.expiry_date >= CURRENT_DATE AND b.quantity_remaining>0`),
       query(`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,d.reorder_threshold,COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)::BIGINT AS available FROM drugs d LEFT JOIN drug_batches b ON b.drug_id=d.id GROUP BY d.id HAVING COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)<=d.reorder_threshold ORDER BY available`),
       query(`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,b.batch_number,b.expiry_date,b.quantity_remaining,CASE WHEN b.expiry_date<CURRENT_DATE THEN 'Expired' ELSE 'Expiring soon' END AS status FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.quantity_remaining>0 AND b.expiry_date<=CURRENT_DATE+INTERVAL '90 days' ORDER BY b.expiry_date`),
-      query(`SELECT p.full_name AS patient,p.phone,COUNT(s.id)::INT AS unpaid_sales,COALESCE(SUM(s.total_amount-COALESCE(pay.paid,0)),0)::NUMERIC(14,2) AS balance_due FROM patients p JOIN sales s ON s.patient_id=p.id LEFT JOIN LATERAL(SELECT SUM(amount) AS paid FROM sale_payments WHERE sale_id=s.id) pay ON TRUE GROUP BY p.id HAVING SUM(s.total_amount-COALESCE(pay.paid,0))>0.009 ORDER BY balance_due DESC`)
+      query(`SELECT p.full_name AS patient,p.phone,COUNT(s.id)::INT AS unpaid_sales,COALESCE(SUM(s.total_amount-COALESCE(pay.paid,0)),0)::NUMERIC(14,2) AS balance_due FROM patients p JOIN sales s ON s.patient_id=p.id LEFT JOIN LATERAL(SELECT SUM(amount) AS paid FROM sale_payments WHERE sale_id=s.id) pay ON TRUE GROUP BY p.id HAVING SUM(s.total_amount-COALESCE(pay.paid,0))>0.009 ORDER BY balance_due DESC`),
+      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure, COUNT(*)::INT AS transaction_count FROM other_financial_transactions WHERE transaction_date >= $1::date AND transaction_date <= $2::date`,p)
     ]);
-    res.json({range:{from,to},sales:{daily:daily.rows,summary:summary.rows[0],by_cashier:cashiers.rows,by_payment_method:payments.rows,top_drugs:top.rows},profit:profit.rows[0],procurement:{daily:spendDaily.rows,summary:procurementSummary.rows[0],by_supplier:suppliers.rows,orders:orders.rows},inventory:{valuation:valuation.rows[0],low_stock:low.rows,expiry:expiry.rows},patient_balances:balances.rows});
+    const other = otherFinancials.rows[0];
+    const knownGrossProfit = Number(profit.rows[0].known_gross_profit || 0);
+    const otherIncome = Number(other.other_income || 0);
+    const operatingExpenses = Number(other.operating_expenses || 0);
+    const fullyCosted = Number(profit.rows[0].lines || 0) === Number(profit.rows[0].costed_lines || 0);
+    const financialSummary = {
+      sales_revenue: Number(summary.rows[0].revenue || 0),
+      other_income: otherIncome,
+      total_income: Number(summary.rows[0].revenue || 0) + otherIncome,
+      drug_procurement: Number(procurementSummary.rows[0].spend || 0),
+      other_expenses: Number(other.other_expenses || 0),
+      operating_expenses: operatingExpenses,
+      capital_expenditure: Number(other.capital_expenditure || 0),
+      known_gross_profit: knownGrossProfit,
+      estimated_operating_result: fullyCosted ? knownGrossProfit + otherIncome - operatingExpenses : null,
+      gross_profit_cost_coverage: { lines: Number(profit.rows[0].lines || 0), costed_lines: Number(profit.rows[0].costed_lines || 0), complete: fullyCosted }
+    };
+    res.json({range:{from,to},sales:{daily:daily.rows,summary:summary.rows[0],by_cashier:cashiers.rows,by_payment_method:payments.rows,top_drugs:top.rows},profit:profit.rows[0],procurement:{daily:spendDaily.rows,summary:procurementSummary.rows[0],by_supplier:suppliers.rows,orders:orders.rows},other_financials:other,financial_summary:financialSummary,inventory:{valuation:valuation.rows[0],low_stock:low.rows,expiry:expiry.rows},patient_balances:balances.rows});
   } catch(e){next(e);}
 });
 
