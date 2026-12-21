@@ -16,7 +16,9 @@ function validate(body) {
   const description = String(body.description || '').trim();
   const gross = Number(body.gross_amount);
   const tax = Number(body.tax_amount || 0);
-  const net = Number(body.net_amount ?? (gross - tax));
+  const inclusive = !(body.tax_inclusive === false || body.tax_inclusive === 'false');
+  const calculatedNet = inclusive ? gross - tax : gross;
+  const net = Number(body.net_amount ?? calculatedNet);
   if (!TYPES.includes(type)) return 'Select income or expense.';
   if (!category || !description) return 'Category and description are required.';
   if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(tax) || tax < 0 ||
@@ -26,7 +28,10 @@ function validate(body) {
   const status = body.payment_status || 'paid';
   const paid = Number(body.amount_paid ?? (status === 'paid' ? net : 0));
   if (!Number.isFinite(paid) || paid < 0 || paid > net) return 'Amount paid must be between zero and the net amount.';
-  if (status === 'paid' && paid !== net) return 'For a paid transaction, amount paid must equal the net amount.';
+  if (Math.abs(net - calculatedNet) > 0.01) return 'Net amount does not match the gross amount and tax treatment.';
+  const amountDue = inclusive ? gross : gross + tax;
+  if (paid > amountDue) return 'Amount paid cannot exceed the total amount due.';
+  if (status === 'paid' && Math.abs(paid - amountDue) > 0.01) return 'For a paid transaction, amount paid must equal the total amount due.';
   if (status === 'unpaid' && paid !== 0) return 'For an unpaid transaction, amount paid must be zero.';
   if (type === 'expense' && body.expense_class && !EXPENSE_CLASSES.includes(body.expense_class)) return 'Invalid expense classification.';
   return null;
@@ -35,14 +40,17 @@ function validate(body) {
 function values(body) {
   const gross = Number(body.gross_amount);
   const tax = Number(body.tax_amount || 0);
+  const inclusive = !(body.tax_inclusive === false || body.tax_inclusive === 'false');
+  const net = inclusive ? gross - tax : gross;
+  const due = inclusive ? gross : gross + tax;
   return [
     body.transaction_date || new Date().toISOString().slice(0, 10),
     body.transaction_type, String(body.category).trim(), String(body.description).trim(),
     gross, tax, Number(body.net_amount ?? (gross - tax)),
     body.tax_treatment || 'not_applicable', !(body.tax_inclusive === false || body.tax_inclusive === 'false'),
     body.transaction_type === 'expense' ? (body.expense_class || 'operating') : null,
-    Number(body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)),
-    (body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)) > 0 ? (body.payment_date || body.transaction_date || new Date().toISOString().slice(0,10)) : null,
+    Number(body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? due : 0)),
+    (body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? due : 0)) > 0 ? (body.payment_date || body.transaction_date || new Date().toISOString().slice(0,10)) : null,
     body.payment_status || 'paid', body.payment_method || null,
     body.counterparty || null, body.reference_number || null,
     body.receipt_reference || null, body.notes || null
