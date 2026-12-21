@@ -39,7 +39,7 @@
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const close=()=>$('#entry-modal').classList.remove('open');
  const today=new Date().toISOString().slice(0,10);$('#from').value=new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10);$('#to').value=today;
- function updateNet(){const gross=Number(form.elements.gross_amount.value||0),tax=Number(form.elements.tax_amount.value||0);form.elements.net_amount.value=Math.max(0,gross-tax).toFixed(2)}
+ function updateNet(){const gross=Number(form.elements.gross_amount.value||0),tax=Number(form.elements.tax_amount.value||0);form.elements.net_amount.value=Math.max(0,gross-tax).toFixed(2);if(form.elements.payment_status.value==='paid')form.elements.amount_paid.value=form.elements.net_amount.value}
  form.elements.gross_amount.addEventListener('input',updateNet);form.elements.tax_amount.addEventListener('input',updateNet);
  form.elements.payment_status.addEventListener('change',()=>{const status=form.elements.payment_status.value;form.elements.amount_paid.value=status==='paid'?form.elements.net_amount.value:(status==='unpaid'?'0':form.elements.amount_paid.value)});
  form.elements.net_amount.addEventListener('input',()=>{if(form.elements.payment_status.value==='paid')form.elements.amount_paid.value=form.elements.net_amount.value});
