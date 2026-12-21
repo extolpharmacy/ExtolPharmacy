@@ -1,0 +1,34 @@
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS other_financial_transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  transaction_type TEXT NOT NULL CHECK (transaction_type IN ('income','expense')),
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  gross_amount NUMERIC(14,2) NOT NULL CHECK (gross_amount > 0),
+  tax_amount NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+  net_amount NUMERIC(14,2) NOT NULL CHECK (net_amount >= 0),
+  tax_treatment TEXT NOT NULL DEFAULT 'not_applicable'
+    CHECK (tax_treatment IN ('not_applicable','vatable','vat_exempt','zero_rated','withholding')),
+  tax_inclusive BOOLEAN NOT NULL DEFAULT TRUE,
+  expense_class TEXT
+    CHECK (expense_class IS NULL OR expense_class IN ('operating','capital')),
+  payment_status TEXT NOT NULL DEFAULT 'paid'
+    CHECK (payment_status IN ('paid','unpaid','part_paid')),
+  payment_method TEXT,
+  counterparty TEXT,
+  reference_number TEXT,
+  receipt_reference TEXT,
+  notes TEXT,
+  recorded_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_other_financial_date_type
+  ON other_financial_transactions (transaction_date, transaction_type);
+CREATE INDEX IF NOT EXISTS idx_other_financial_status
+  ON other_financial_transactions (payment_status);
+
+COMMIT;
