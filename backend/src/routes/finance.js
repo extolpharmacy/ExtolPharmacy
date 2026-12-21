@@ -23,6 +23,11 @@ function validate(body) {
       !Number.isFinite(net) || net < 0 || tax > gross) return 'Enter valid gross, tax and net amounts.';
   if (body.tax_treatment && !TAX_TREATMENTS.includes(body.tax_treatment)) return 'Invalid tax treatment.';
   if (body.payment_status && !PAYMENT_STATUSES.includes(body.payment_status)) return 'Invalid payment status.';
+  const status = body.payment_status || 'paid';
+  const paid = Number(body.amount_paid ?? (status === 'paid' ? net : 0));
+  if (!Number.isFinite(paid) || paid < 0 || paid > net) return 'Amount paid must be between zero and the net amount.';
+  if (status === 'paid' && paid !== net) return 'For a paid transaction, amount paid must equal the net amount.';
+  if (status === 'unpaid' && paid !== 0) return 'For an unpaid transaction, amount paid must be zero.';
   if (type === 'expense' && body.expense_class && !EXPENSE_CLASSES.includes(body.expense_class)) return 'Invalid expense classification.';
   return null;
 }
@@ -36,6 +41,8 @@ function values(body) {
     gross, tax, Number(body.net_amount ?? (gross - tax)),
     body.tax_treatment || 'not_applicable', body.tax_inclusive !== false,
     body.transaction_type === 'expense' ? (body.expense_class || 'operating') : null,
+    Number(body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)),
+    (body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)) > 0 ? (body.payment_date || body.transaction_date || new Date().toISOString().slice(0,10)) : null,
     body.payment_status || 'paid', body.payment_method || null,
     body.counterparty || null, body.reference_number || null,
     body.receipt_reference || null, body.notes || null
@@ -60,7 +67,9 @@ router.get('/', async (req, res, next) => {
         COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses,
         COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure,
         COALESCE(SUM(net_amount) FILTER(WHERE payment_status<>'paid' AND transaction_type='income'),0)::NUMERIC(14,2) AS unpaid_income,
-        COALESCE(SUM(net_amount) FILTER(WHERE payment_status<>'paid' AND transaction_type='expense'),0)::NUMERIC(14,2) AS unpaid_expenses
+        COALESCE(SUM(net_amount) FILTER(WHERE payment_status<>'paid' AND transaction_type='expense'),0)::NUMERIC(14,2) AS unpaid_expenses,
+        COALESCE(SUM(amount_paid) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS income_cash_received,
+        COALESCE(SUM(amount_paid) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS expense_cash_paid
         FROM other_financial_transactions WHERE transaction_date BETWEEN $1::date AND $2::date`, [from, to])
     ]);
     res.json({ transactions: rows.rows, totals: totals.rows[0], range: { from, to } });
@@ -74,9 +83,9 @@ router.post('/', async (req, res, next) => {
     const v = values(req.body);
     const result = await query(`INSERT INTO other_financial_transactions
       (transaction_date,transaction_type,category,description,gross_amount,tax_amount,net_amount,
-       tax_treatment,tax_inclusive,expense_class,payment_status,payment_method,counterparty,
+       tax_treatment,tax_inclusive,expense_class,amount_paid,payment_date,payment_status,payment_method,counterparty,
        reference_number,receipt_reference,notes,recorded_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
       RETURNING *`, [...v, req.user.id]);
     res.status(201).json({ transaction: result.rows[0] });
   } catch (error) { next(error); }
@@ -89,10 +98,10 @@ router.patch('/:id', async (req, res, next) => {
     const v = values(req.body);
     const result = await query(`UPDATE other_financial_transactions SET
       transaction_date=$1,transaction_type=$2,category=$3,description=$4,gross_amount=$5,
-      tax_amount=$6,net_amount=$7,tax_treatment=$8,tax_inclusive=$9,expense_class=$10,
-      payment_status=$11,payment_method=$12,counterparty=$13,reference_number=$14,
-      receipt_reference=$15,notes=$16,updated_at=now()
-      WHERE id=$17 RETURNING *`, [...v, req.params.id]);
+      tax_amount=$6,net_amount=$7,tax_treatment=$8,tax_inclusive=$9,expense_class=$10,amount_paid=$11,payment_date=$12,
+      payment_status=$13,payment_method=$14,counterparty=$15,reference_number=$16,
+      receipt_reference=$17,notes=$18,updated_at=now()
+      WHERE id=$19 RETURNING *`, [...v, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Transaction not found.' });
     res.json({ transaction: result.rows[0] });
   } catch (error) { next(error); }
