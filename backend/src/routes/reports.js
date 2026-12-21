@@ -162,8 +162,6 @@ router.get('/advanced', async (req, res, next) => {
       other_expenses: Number(other.other_expenses || 0),
       other_income_tax_recorded: Number(other.other_income_tax_recorded || 0),
       other_expense_tax_recorded: Number(other.other_expense_tax_recorded || 0),
-      other_income_tax_recorded: Number(other.other_income_tax_recorded || 0),
-      other_expense_tax_recorded: Number(other.other_expense_tax_recorded || 0),
       operating_expenses: operatingExpenses,
       capital_expenditure: Number(other.capital_expenditure || 0),
       known_gross_profit: knownGrossProfit,
