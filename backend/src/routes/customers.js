@@ -12,6 +12,12 @@ router.get('/', async (req, res, next) => {
               (SELECT COUNT(*)::INT FROM sales s WHERE s.patient_id = p.id) AS sale_count,
               (SELECT COALESCE(SUM(s.total_amount), 0)::NUMERIC(12,2)
                  FROM sales s WHERE s.patient_id = p.id) AS lifetime_spend,
+              (SELECT COALESCE(SUM(sp.amount), 0)::NUMERIC(12,2)
+                 FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id
+                WHERE s.patient_id = p.id) AS total_paid,
+              (SELECT GREATEST(COALESCE(SUM(s.total_amount), 0) -
+                       COALESCE((SELECT SUM(sp.amount) FROM sale_payments sp JOIN sales sx ON sx.id = sp.sale_id WHERE sx.patient_id = p.id), 0), 0)::NUMERIC(12,2)
+                 FROM sales s WHERE s.patient_id = p.id) AS outstanding_balance,
               (SELECT COUNT(*)::INT FROM prescriptions rx WHERE rx.patient_id = p.id) AS prescription_count
          FROM patients p
         ORDER BY p.created_at DESC`
@@ -34,6 +40,9 @@ router.get('/:id/timeline', async (req, res, next) => {
     const [sales, prescriptions] = await Promise.all([
       query(
         `SELECT s.id, s.receipt_number, s.payment_method, s.total_amount, s.created_at,
+                COALESCE(pay.amount_paid, 0)::NUMERIC(12,2) AS amount_paid,
+                GREATEST(s.total_amount - COALESCE(pay.amount_paid, 0), 0)::NUMERIC(12,2) AS balance_due,
+                COALESCE(pay.payments, '[]'::json) AS payments,
                 u.full_name AS cashier_name,
                 COALESCE(json_agg(json_build_object(
                   'drug_id', si.drug_id,
@@ -49,6 +58,15 @@ router.get('/:id/timeline', async (req, res, next) => {
                   'subtotal', si.subtotal
                 ) ORDER BY d.generic_name) FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS items
            FROM sales s
+           LEFT JOIN LATERAL (
+             SELECT SUM(sp.amount) AS amount_paid,
+                    json_agg(json_build_object('id', sp.id, 'amount', sp.amount,
+                      'payment_method', sp.payment_method, 'created_at', sp.created_at,
+                      'received_by_name', pu.full_name) ORDER BY sp.created_at) AS payments
+               FROM sale_payments sp
+               LEFT JOIN users pu ON pu.id = sp.received_by
+              WHERE sp.sale_id = s.id
+           ) pay ON TRUE
            LEFT JOIN users u ON u.id = s.cashier_id
            LEFT JOIN sale_items si ON si.sale_id = s.id
            LEFT JOIN drugs d ON d.id = si.drug_id
