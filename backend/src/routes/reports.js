@@ -5,7 +5,7 @@ const { requireAuth, allowRoles } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth);
 
-router.get('/summary', async (req, res, next) => {
+router.get('/summary', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const [
       salesToday, salesMonth, salesWeek, stock, alerts,
@@ -122,7 +122,7 @@ router.get('/summary', async (req, res, next) => {
   }
 });
 
-router.get('/advanced', async (req, res, next) => {
+router.get('/advanced', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const from = req.query.from || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10);
     const to = req.query.to || new Date().toISOString().slice(0,10);
