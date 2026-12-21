@@ -58,9 +58,10 @@ function values(body) {
   ];
 }
 
-const SELECT = `SELECT t.*, u.full_name AS recorded_by_name
+const SELECT = `SELECT t.*, u.full_name AS recorded_by_name, editor.full_name AS updated_by_name
   FROM other_financial_transactions t
-  LEFT JOIN users u ON u.id=t.recorded_by`;
+  LEFT JOIN users u ON u.id=t.recorded_by
+  LEFT JOIN users editor ON editor.id=t.updated_by`;
 
 router.get('/', async (req, res, next) => {
   try {
@@ -83,6 +84,15 @@ router.get('/', async (req, res, next) => {
     ]);
     res.json({ transactions: rows.rows, totals: totals.rows[0], range: { from, to } });
   } catch (error) { next(error); }
+});
+
+router.get('/:id/history', async (req,res,next)=>{
+  try {
+    const result = await query(`SELECT a.id,a.action,a.old_values,a.new_values,a.changed_at,u.full_name AS changed_by_name
+      FROM other_financial_transaction_audit a LEFT JOIN users u ON u.id=a.changed_by
+      WHERE a.transaction_id=$1 ORDER BY a.changed_at DESC`, [req.params.id]);
+    res.json({ history: result.rows });
+  } catch(error) { next(error); }
 });
 
 router.post('/', async (req, res, next) => {
@@ -109,8 +119,8 @@ router.patch('/:id', async (req, res, next) => {
       transaction_date=$1,transaction_type=$2,category=$3,description=$4,gross_amount=$5,
       tax_amount=$6,net_amount=$7,tax_treatment=$8,tax_inclusive=$9,expense_class=$10,amount_paid=$11,payment_date=$12,
       payment_status=$13,payment_method=$14,counterparty=$15,reference_number=$16,
-      receipt_reference=$17,notes=$18,updated_at=now()
-      WHERE id=$19 RETURNING *`, [...v, req.params.id]);
+      receipt_reference=$17,notes=$18,updated_by=$19,updated_at=now()
+      WHERE id=$20 RETURNING *`, [...v, req.user.id, req.params.id]);
     if (!result.rowCount) return res.status(404).json({ error: 'Transaction not found.' });
     res.json({ transaction: result.rows[0] });
   } catch (error) { next(error); }
