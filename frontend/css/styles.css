@@ -19,3 +19,7 @@
 :root[data-theme="dark"] .modal-backdrop{background:#020617B8}:root[data-theme="dark"] .icon-button{color:#A7B6CA}:root[data-theme="dark"] .icon-button:hover{background:#263449}
 :root[data-theme="dark"] .data-table td{color:#D6E0ED}:root[data-theme="dark"] .field-label{color:#B7C5D8}
 .theme-toggle{font-size:18px;border:1px solid var(--line);width:36px;height:36px;display:grid;place-items:center}
+
+:root[data-theme="dark"] .drug-results,:root[data-theme="dark"] .po-line,:root[data-theme="dark"] .po-detail{background:var(--card);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .drug-option:hover{background:#263449}:root[data-theme="dark"] .po-detail-table th{color:#A7B6CA}:root[data-theme="dark"] .po-detail-table td{border-color:var(--line)}
+:root[data-theme="dark"] .price-warning{background:#3B2813;border-color:#8A4B18;color:#FED7AA}:root[data-theme="dark"] .alert{background:#3B2813;border-color:#8A4B18;color:#FED7AA}
