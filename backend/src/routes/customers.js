@@ -42,7 +42,7 @@ router.get('/:id/timeline', async (req, res, next) => {
         `SELECT s.id, s.receipt_number, s.payment_method, s.total_amount, s.created_at,
                 COALESCE(pay.amount_paid, 0)::NUMERIC(12,2) AS amount_paid,
                 GREATEST(s.total_amount - COALESCE(pay.amount_paid, 0), 0)::NUMERIC(12,2) AS balance_due,
-                COALESCE(pay.payments, '[]'::json) AS payments,
+                COALESCE(pay.payments, '[]'::jsonb) AS payments,
                 u.full_name AS cashier_name,
                 COALESCE(json_agg(json_build_object(
                   'drug_id', si.drug_id,
@@ -60,7 +60,7 @@ router.get('/:id/timeline', async (req, res, next) => {
            FROM sales s
            LEFT JOIN LATERAL (
              SELECT SUM(sp.amount) AS amount_paid,
-                    json_agg(json_build_object('id', sp.id, 'amount', sp.amount,
+                    jsonb_agg(jsonb_build_object('id', sp.id, 'amount', sp.amount,
                       'payment_method', sp.payment_method, 'created_at', sp.created_at,
                       'received_by_name', pu.full_name) ORDER BY sp.created_at) AS payments
                FROM sale_payments sp
