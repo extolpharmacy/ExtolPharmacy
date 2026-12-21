@@ -1,3 +1,13 @@
+function isValidDateOnly(value) {
+  if (typeof value !== 'string') return false;
+  const parts = value.split('-');
+  if (parts.length !== 3 || parts[0].length !== 4 || parts[1].length !== 2 || parts[2].length !== 2) return false;
+  const year = Number(parts[0]), month = Number(parts[1]), day = Number(parts[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 const express = require('express');
 const { query } = require('../db');
 const { requireAuth, allowRoles } = require('../middleware/auth');
@@ -67,7 +77,7 @@ router.get('/', async (req, res, next) => {
   try {
     const from = req.query.from || '1900-01-01';
     const to = req.query.to || '2999-12-31';
-    if (!/^\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\d{4}-\\d{2}-\\d{2}$/.test(to) || from > to)
+    if (!isValidDateOnly(from) || !isValidDateOnly(to) || from > to)
       return res.status(400).json({ error: 'A valid date range is required.' });
     const [rows, totals] = await Promise.all([
       query(`${SELECT} WHERE t.transaction_date BETWEEN $1::date AND $2::date ORDER BY t.transaction_date DESC,t.created_at DESC LIMIT 10000`, [from, to]),
