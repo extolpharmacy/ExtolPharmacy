@@ -4,12 +4,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lucide@latest"></script>
-<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/styles.css"><style>
+.checkout-drug-panel{position:sticky;top:16px;align-self:start;height:calc(100vh - 32px);min-height:420px;display:flex;flex-direction:column;overflow:hidden}
+.checkout-drug-panel #drug-search{flex:0 0 auto}
+.checkout-drug-results{overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:1 1 auto;padding-right:4px}
+.checkout-quantity-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.checkout-quantity{width:76px;min-width:64px;text-align:center}
+.checkout-unit{width:100px;min-width:90px}
+.checkout-cart-item{align-items:center;gap:10px}
+@media(max-width:900px){.checkout-drug-panel{position:relative;top:auto;height:440px;min-height:300px}.checkout-layout{grid-template-columns:1fr!important}}
+</style>
 <script src="/js/api.js"></script><meta name="description" content="Point of sale"></head><body><div id="page-content">
 <div class="page-heading"><div><h2>Point of sale</h2><p>Search medicines, build a cart and complete a secure checkout.</p></div></div>
 
-<div class="content-grid" style="grid-template-columns:1.15fr .85fr">
-<section class="card"><div class="section-head"><span class="card-title">Find medication</span><span class="pill pill-green">Live inventory</span></div><input id="drug-search" class="field" placeholder="Search generic name, brand or SKU…"><div id="drug-results" style="margin-top:12px"></div></section>
+<div class="content-grid checkout-layout" style="grid-template-columns:1.15fr .85fr">
+<section class="card checkout-drug-panel"><div class="section-head"><span class="card-title">Find medication</span><span class="pill pill-green">Live inventory</span></div><input id="drug-search" class="field" placeholder="Search generic name, brand or SKU…"><div id="drug-results" class="checkout-drug-results" style="margin-top:12px"></div></section>
 <section class="card"><div class="section-head"><span class="card-title">Current sale</span><span id="cart-count" class="pill pill-slate">0 items</span></div>
 <label class="field-label" for="patient-search">Patient (optional)</label>
 <div style="position:relative">
@@ -62,8 +71,17 @@ function clearPatient(){
 }
 async function init(){try{const [i,c]=await Promise.all([PharmAPI.api('/api/inventory'),PharmAPI.api('/api/customers')]);drugs=i.inventory||[];patients=c.customers||[];renderDrugs();}catch(e){PharmAPI.toast(e.message,'error')}}
 function renderDrugs(){const q=document.getElementById('drug-search').value.toLowerCase();const list=drugs.filter(d=>[d.generic_name,d.brand_name,d.sku].join(' ').toLowerCase().includes(q)&&Number(d.available_base_units)>0);document.getElementById('drug-results').innerHTML=list.length?list.slice(0,30).map(d=>`<div class="cart-row"><div><b>${esc(d.brand_name||d.generic_name)}</b><div class="muted small">${esc(d.generic_name)} · ${esc(d.sku)} · ${Number(d.available_base_units)} units</div><div class="small">${PharmAPI.money(d.unit_price)} / unit</div></div><button class="btn" data-add="${d.id}">Add</button></div>`).join(''):'<div class="empty-state">No available matching medicines.</div>';document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));}
-function add(id){const d=drugs.find(x=>x.id===id);const row=cart.find(x=>x.id===id);if(row)row.quantity++;else cart.push({id,drug:d,quantity:1});renderCart()}
-function renderCart(){document.getElementById('cart-count').textContent=cart.reduce((a,x)=>a+x.quantity,0)+' units';document.getElementById('cart').innerHTML=cart.length?cart.map(x=>`<div class="cart-row"><div><b>${esc(x.drug.brand_name||x.drug.generic_name)}</b><div class="muted small">${PharmAPI.money(x.drug.unit_price)} each</div></div><div style="display:flex;align-items:center;gap:7px"><button class="btn" data-minus="${x.id}">−</button><b>${x.quantity}</b><button class="btn" data-plus="${x.id}">+</button></div></div>`).join(''):'<div class="empty-state">Your cart is empty.</div>';document.getElementById('cart-total').textContent=PharmAPI.money(cart.reduce((a,x)=>a+x.quantity*Number(x.drug.unit_price),0));document.querySelectorAll('[data-minus]').forEach(b=>b.onclick=()=>{const x=cart.find(x=>x.id===b.dataset.minus);x.quantity--;if(x.quantity<=0)cart=cart.filter(y=>y!==x);renderCart()});document.querySelectorAll('[data-plus]').forEach(b=>b.onclick=()=>{cart.find(x=>x.id===b.dataset.plus).quantity++;renderCart()});}
+function unitFactor(drug,unit){const ups=Number(drug.units_per_sachet)||1;const spp=Number(drug.sachets_per_pack)||1;return unit==='pack'?ups*spp:unit==='sachet'?ups:1}
+function add(id){const d=drugs.find(x=>x.id===id);const row=cart.find(x=>x.id===id);if(row)row.quantity++;else cart.push({id,drug:d,quantity:1,quantity_unit:'unit'});renderCart()}
+function renderCart(){
+  const baseCount=cart.reduce((a,x)=>a+x.quantity*unitFactor(x.drug,x.quantity_unit),0);
+  document.getElementById('cart-count').textContent=baseCount+' base units';
+  document.getElementById('cart').innerHTML=cart.length?cart.map(x=>{const factor=unitFactor(x.drug,x.quantity_unit);const unitPrice=Number(x.drug.unit_price)||0;return `<div class="cart-row checkout-cart-item"><div style="min-width:0;flex:1"><b>${esc(x.drug.brand_name||x.drug.generic_name)}</b><div class="muted small">${PharmAPI.money(unitPrice*factor)} / ${x.quantity_unit} · ${factor} base units per ${x.quantity_unit}</div><div class="small muted">Line total: <b>${PharmAPI.money(x.quantity*factor*unitPrice)}</b></div></div><div class="checkout-quantity-controls"><input class="field checkout-quantity" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantity" value="${x.quantity}" data-quantity="${x.id}"><select class="field checkout-unit" aria-label="Sale unit" data-unit="${x.id}"><option value="unit" ${x.quantity_unit==='unit'?'selected':''}>Unit</option><option value="sachet" ${x.quantity_unit==='sachet'?'selected':''}>Sachet</option><option value="pack" ${x.quantity_unit==='pack'?'selected':''}>Pack</option></select><button class="btn" type="button" data-remove="${x.id}" aria-label="Remove item">×</button></div></div>`}).join(''):'<div class="empty-state">Your cart is empty.</div>';
+  document.getElementById('cart-total').textContent=PharmAPI.money(cart.reduce((a,x)=>a+x.quantity*unitFactor(x.drug,x.quantity_unit)*Number(x.drug.unit_price||0),0));
+  document.querySelectorAll('[data-quantity]').forEach(input=>input.onchange=()=>{const x=cart.find(y=>y.id===input.dataset.quantity);const q=Number(input.value);if(!Number.isSafeInteger(q)||q<1){PharmAPI.toast('Enter a quantity of at least 1','error');input.value=x.quantity;return}x.quantity=q;renderCart()});
+  document.querySelectorAll('[data-unit]').forEach(select=>select.onchange=()=>{const x=cart.find(y=>y.id===select.dataset.unit);x.quantity_unit=select.value;renderCart()});
+  document.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{cart=cart.filter(x=>x.id!==button.dataset.remove);renderCart()});
+}
 document.getElementById('drug-search').oninput=renderDrugs;
 patientSearch.addEventListener('input',()=>{
   if(selectedPatient && patientSearch.value.trim()!==selectedPatient.full_name)clearPatient();
@@ -85,7 +103,7 @@ document.getElementById('complete-sale').onclick=async()=>{
     const out=await PharmAPI.api('/api/sales',{method:'POST',body:{
       patient_id:selectedPatient?.id||null,
       payment_method:document.getElementById('payment-method').value,
-      items:cart.map(x=>({drug_id:x.id,quantity:x.quantity,quantity_unit:'unit'}))
+      items:cart.map(x=>({drug_id:x.id,quantity:x.quantity,quantity_unit:x.quantity_unit}))
     }});
     const r=out.receipt;
     if(!r)throw new Error(out.message||'The sale response did not include receipt details.');
