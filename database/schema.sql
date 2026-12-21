@@ -10,8 +10,12 @@ CREATE TABLE IF NOT EXISTS users (
     full_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('pharmacist', 'technologist', 'cashier')),
+    role TEXT NOT NULL CHECK (role IN ('administrator', 'pharmacist', 'technologist', 'cashier', 'accountant')),
     license_number TEXT,
+    status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending', 'approved', 'rejected', 'suspended')),
+    approved_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+    approved_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
