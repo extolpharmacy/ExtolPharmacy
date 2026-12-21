@@ -79,6 +79,58 @@ router.get('/:id/timeline', async (req, res, next) => {
   }
 });
 
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const { full_name, phone = null, date_of_birth = null, allergies = null, chronic_conditions = null } = req.body || {};
+    if (!full_name || typeof full_name !== 'string' || !full_name.trim()) {
+      return res.status(400).json({ error: 'full_name is required' });
+    }
+    const result = await query(
+      `UPDATE patients
+          SET full_name = $1,
+              phone = $2,
+              date_of_birth = $3,
+              allergies = $4,
+              chronic_conditions = $5
+        WHERE id = $6
+        RETURNING *`,
+      [full_name.trim(), phone, date_of_birth, allergies, chronic_conditions, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Customer not found' });
+    return res.json({ customer: result.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const patient = await query(
+      `SELECT id, full_name FROM patients WHERE id = $1`,
+      [req.params.id]
+    );
+    if (!patient.rowCount) return res.status(404).json({ error: 'Customer not found' });
+
+    const history = await query(
+      `SELECT
+          EXISTS(SELECT 1 FROM sales WHERE patient_id = $1) AS has_sales,
+          EXISTS(SELECT 1 FROM prescriptions WHERE patient_id = $1) AS has_prescriptions`,
+      [req.params.id]
+    );
+    if (history.rows[0].has_sales || history.rows[0].has_prescriptions) {
+      return res.status(409).json({
+        error: 'This patient has sales or prescription history and cannot be deleted. Edit the patient record instead to preserve the clinical history.'
+      });
+    }
+
+    const result = await query(`DELETE FROM patients WHERE id = $1 RETURNING id`, [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Customer not found' });
+    return res.json({ success: true, deleted_id: req.params.id });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post('/', async (req, res, next) => {
   try {
     const {

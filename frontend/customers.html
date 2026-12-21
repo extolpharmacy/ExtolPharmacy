@@ -12,11 +12,19 @@
     .drawer-backdrop.open{opacity:1;pointer-events:auto}
     .clinical-drawer{position:fixed;z-index:71;right:0;top:0;height:100vh;width:min(620px,100%);background:#fff;border-left:1px solid var(--line);transform:translateX(102%);transition:transform .25s;display:flex;flex-direction:column;box-shadow:-20px 0 60px #0F172A18}
     .clinical-drawer.open{transform:none}.drawer-head{padding:22px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:15px}
-    .drawer-body{padding:22px 24px;overflow:auto}.timeline-item{position:relative;padding:0 0 22px 22px;border-left:1px solid #CBD5E1;margin-left:7px}
+    .drawer-body{padding:22px 24px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+    .clinical-drawer{overscroll-behavior:contain}
+    body.drawer-open{overflow:hidden}
+    .timeline-item{position:relative;padding:0 0 22px 22px;border-left:1px solid #CBD5E1;margin-left:7px}
     .timeline-item:before{content:"";position:absolute;left:-5px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--teal);border:2px solid white;box-shadow:0 0 0 1px var(--teal)}
     .timeline-item:last-child{border-left-color:transparent}.detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
     @media(max-width:520px){.detail-grid{grid-template-columns:1fr}}
-    .sale-detail-card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px;background:#fff}
+    .sale-detail-card{border:1px solid var(--line);border-radius:12px;margin-top:10px;background:#fff;overflow:hidden}
+    .sale-detail-card summary{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 14px;cursor:pointer;list-style:none;font-weight:600}
+    .sale-detail-card summary::-webkit-details-marker{display:none}
+    .sale-detail-card summary:after{content:'＋';font-size:18px;color:var(--teal);margin-left:auto}
+    .sale-detail-card[open] summary:after{content:'−'}
+    .sale-detail-content{padding:0 14px 14px}
     .sale-detail-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
     .sale-items{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
     .sale-items th,.sale-items td{padding:8px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
@@ -57,6 +65,7 @@
 (() => {
   const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let patients = [];
+  let editingPatientId = null;
   const listFrom = data => Array.isArray(data) ? data : (data.customers || data.patients || data.items || data.data || []);
   const money = value => new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(Number(value||0));
   function renderSale(ev){
@@ -72,12 +81,19 @@
       <td>${money(item.unit_price)}<div class="muted small">per base unit</div></td>
       <td><b>${money(item.subtotal)}</b></td>
     </tr>`).join('') : '<tr><td colspan="4" class="muted">No item breakdown was returned for this sale.</td></tr>';
-    return `<div class="sale-detail-card">
-      <div class="sale-detail-head"><div><b>Sale details</b><div class="sale-receipt">${esc(ev.receipt_number || 'Receipt unavailable')}</div></div>
-      <span class="pill pill-slate">${esc(ev.payment_method || 'Payment not recorded')}</span></div>
-      <div class="sale-meta">${ev.cashier_name?`<span>Cashier: ${esc(ev.cashier_name)}</span>`:''}${ev.created_at?`<span>${esc(new Date(ev.created_at).toLocaleString())}</span>`:''}</div>
-      <div class="table-wrap"><table class="sale-items"><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="sale-total"><span>Sale total</span><span>${money(ev.total_amount)}</span></div></div>`;
+    return `<details class="sale-detail-card">
+      <summary>
+        <span>View sale details</span>
+        <span class="sale-receipt">${esc(ev.receipt_number || 'Receipt unavailable')}</span>
+        <span class="pill pill-slate">${money(ev.total_amount)}</span>
+      </summary>
+      <div class="sale-detail-content">
+        <div class="sale-detail-head"><b>Receipt information</b><span class="pill pill-slate">${esc(ev.payment_method || 'Payment not recorded')}</span></div>
+        <div class="sale-meta">${ev.cashier_name?`<span>Cashier: ${esc(ev.cashier_name)}</span>`:''}${ev.created_at?`<span>${esc(new Date(ev.created_at).toLocaleString())}</span>`:''}</div>
+        <div class="table-wrap"><table class="sale-items"><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="sale-total"><span>Sale total</span><span>${money(ev.total_amount)}</span></div>
+      </div>
+    </details>`;
   }
   function renderTimelineEvent(ev){
     const isSale = String(ev.type||ev.event_type||'').toLowerCase()==='sale';
@@ -88,8 +104,21 @@
       ${isSale ? renderSale(ev) : `<p class="muted text-xs mt-2 whitespace-pre-wrap">${esc(description||'No additional details')}</p>`}
       ${ev.status?`<span class="pill pill-slate mt-2">${esc(ev.status)}</span>`:''}</div>`;
   }
-  function openModal(){ $('#patient-modal').classList.add('open'); }
-  function closeModal(){ $('#patient-modal').classList.remove('open'); }
+  function openModal(patient = null){
+    const form = $('#patient-form');
+    form.reset();
+    editingPatientId = patient ? String(patient.id) : null;
+    $('#patient-modal-title').textContent = patient ? 'Edit patient' : 'Add patient';
+    form.querySelector('[type=submit]').textContent = patient ? 'Save changes' : 'Save patient';
+    if(patient){
+      for(const key of ['full_name','phone','date_of_birth','allergies','chronic_conditions']){
+        const field = form.elements.namedItem(key);
+        if(field) field.value = patient[key] == null ? '' : (key === 'date_of_birth' ? String(patient[key]).slice(0,10) : String(patient[key]));
+      }
+    }
+    $('#patient-modal').classList.add('open');
+  }
+  function closeModal(){ $('#patient-modal').classList.remove('open'); editingPatientId = null; }
   function render(){
     const q = $('#search').value.trim().toLowerCase();
     const rows = patients.filter(p => [p.full_name,p.phone,p.id].some(v=>String(v||'').toLowerCase().includes(q)));
@@ -98,7 +127,11 @@
       <td><b>${esc(p.full_name)}</b><div class="muted small mono">${esc(String(p.id||'').slice(0,12))}</div></td>
       <td>${esc(p.phone||'—')}</td><td>${p.date_of_birth?esc(new Date(p.date_of_birth).toLocaleDateString()):'—'}</td>
       <td>${p.allergies?`<span class="pill pill-amber">${esc(p.allergies)}</span>`:'<span class="muted">None recorded</span>'}</td>
-      <td>${esc(p.chronic_conditions||'—')}</td><td><button class="btn" data-timeline="${esc(p.id)}">Clinical timeline <i data-lucide="arrow-up-right"></i></button></td>
+      <td>${esc(p.chronic_conditions||'—')}</td><td><div class="flex flex-wrap gap-2">
+        <button class="btn" data-timeline="${esc(p.id)}">Timeline</button>
+        <button class="btn" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.full_name)}">Edit</button>
+        <button class="btn" data-delete="${esc(p.id)}" aria-label="Delete ${esc(p.full_name)}">Delete</button>
+      </div></td>
     </tr>`).join('') : '<tr><td colspan="6" class="empty-state">No matching patients found.</td></tr>';
     window.lucide?.createIcons();
   }
@@ -107,7 +140,7 @@
     catch(e){ $('#patients').innerHTML=`<tr><td colspan="6" class="empty-state">${esc(e.message)}</td></tr>`; PharmAPI.toast(e.message,'error'); }
   }
   async function timeline(id){
-    $('#clinical-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open');
+    $('#clinical-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open'); document.body.classList.add('drawer-open');
     $('#drawer-content').innerHTML='<div class="empty-state">Loading clinical history…</div>';
     const p = patients.find(x=>String(x.id)===String(id));
     $('#drawer-name').textContent = p?.full_name || 'Clinical timeline';
@@ -137,10 +170,12 @@
     const body = Object.fromEntries(new FormData(form).entries());
     Object.keys(body).forEach(k=>{if(!body[k])body[k]=null});
     const btn = form.querySelector('[type=submit]');
+    const isEditing = Boolean(editingPatientId);
+    const url = isEditing ? `/api/customers/${encodeURIComponent(editingPatientId)}` : '/api/customers';
     btn.disabled = true;
     try {
-      await PharmAPI.api('/api/customers',{method:'POST',body});
-      PharmAPI.toast('Patient added','success');
+      await PharmAPI.api(url,{method:isEditing?'PATCH':'POST',body});
+      PharmAPI.toast(isEditing?'Patient updated successfully':'Patient added','success');
       form.reset();
       closeModal();
       await load();
@@ -151,8 +186,35 @@
     }
   });
   $('#search').addEventListener('input',render);
-  $('#patients').addEventListener('click',e=>{const b=e.target.closest('[data-timeline]');if(b)timeline(b.dataset.timeline)});
-  function closeDrawer(){$('#clinical-drawer').classList.remove('open');$('#drawer-backdrop').classList.remove('open')}
+  $('#patients').addEventListener('click',async e=>{
+    const timelineButton = e.target.closest('[data-timeline]');
+    const editButton = e.target.closest('[data-edit]');
+    const deleteButton = e.target.closest('[data-delete]');
+    if(timelineButton){ timeline(timelineButton.dataset.timeline); return; }
+    if(editButton){
+      const patient = patients.find(p=>String(p.id)===String(editButton.dataset.edit));
+      if(patient) openModal(patient);
+      return;
+    }
+    if(deleteButton){
+      const patient = patients.find(p=>String(p.id)===String(deleteButton.dataset.delete));
+      if(!patient) return;
+      const confirmed = window.confirm(`Delete patient "${patient.full_name}"? This is only allowed when the patient has no recorded sales or prescriptions.`);
+      if(!confirmed) return;
+      deleteButton.disabled = true;
+      try{
+        await PharmAPI.api(`/api/customers/${encodeURIComponent(patient.id)}`,{method:'DELETE'});
+        PharmAPI.toast('Patient deleted successfully','success');
+        if($('#clinical-drawer').classList.contains('open') && $('#drawer-name').textContent===patient.full_name) closeDrawer();
+        await load();
+      }catch(err){
+        PharmAPI.toast(err.message,'error');
+      }finally{
+        deleteButton.disabled = false;
+      }
+    }
+  });
+  function closeDrawer(){$('#clinical-drawer').classList.remove('open');$('#drawer-backdrop').classList.remove('open');document.body.classList.remove('drawer-open')}
   $('#close-drawer').addEventListener('click',closeDrawer);$('#drawer-backdrop').addEventListener('click',closeDrawer);
   load();
 })();
