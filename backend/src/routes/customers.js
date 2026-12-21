@@ -72,7 +72,7 @@ router.get('/:id/timeline', async (req, res, next) => {
            LEFT JOIN drugs d ON d.id = si.drug_id
            LEFT JOIN drug_batches b ON b.id = si.batch_id
           WHERE s.patient_id = $1
-          GROUP BY s.id, u.full_name
+          GROUP BY s.id, u.full_name, pay.amount_paid, pay.payments
           ORDER BY s.created_at DESC`,
         [req.params.id]
       ),
