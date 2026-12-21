@@ -117,7 +117,7 @@ router.post('/', async (req, res, next) => {
           `INSERT INTO sale_items
             (sale_id, drug_id, batch_id, quantity, quantity_unit, quantity_in_base_units,
              unit_price, subtotal)
-           VALUES ($1,$2,$3,$4,'unit',$5,$6,$7)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
            RETURNING *`,
           [sale.id, drug.id, batch.id, allocated, baseUnits === allocated ? unit : 'unit',
            allocated, unitPrice, subtotal]

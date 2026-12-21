@@ -10,3 +10,7 @@
 2. **Backend (Vercel Project 1):** Import repo -> Set Root Directory to `backend` -> Add env vars `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL` -> Deploy.
 3. **Frontend (Vercel Project 2):** Copy Backend Vercel URL into `frontend/js/api.js` -> Import same repo -> Set Root Directory to `frontend` -> Deploy.
 # ExtolPharmacy
+
+
+Render.com is used to host both backend and frontend deployed from github. supabase is used to host the database. digitalplat is used to obtain domain
+cloudfare is used to proxy the traffic. All of the accounts are federated to github.
