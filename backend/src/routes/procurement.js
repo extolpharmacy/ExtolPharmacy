@@ -29,6 +29,7 @@ router.delete('/suppliers/:id',allowRoles('pharmacist'),async(req,res,next)=>{tr
 // Cost is stored and entered per individual base unit throughout procurement.
 router.get('/',async(req,res,next)=>{try{
  const r=await query(`SELECT po.*,s.name AS supplier_name,
+ COALESCE((SELECT SUM(pp.amount) FROM purchase_order_payments pp WHERE pp.po_id=po.id),0)::NUMERIC(14,2) AS amount_paid,
  COALESCE(json_agg(json_build_object(
  'id',poi.id,'drug_id',poi.drug_id,'generic_name',d.generic_name,'brand_name',d.brand_name,
  'batch_number',poi.batch_number,'expiry_date',poi.expiry_date,'quantity',poi.quantity,
@@ -70,6 +71,30 @@ router.post('/',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
   const updated=await client.query('UPDATE purchase_orders SET total_amount=$1 WHERE id=$2 RETURNING *',[Number(total.toFixed(2)),po.id]);
   await client.query('COMMIT');res.status(201).json({purchase_order:updated.rows[0],items:saved});
  }catch(e){await client.query('ROLLBACK').catch(()=>{});if(e.code==='23505')return res.status(409).json({error:'Purchase order number already exists'});next(e)}
+ finally{client.release()}
+});
+
+
+router.get('/:id/payments', async (req,res,next)=>{try{
+ const r=await query(`SELECT pp.*,u.full_name AS recorded_by_name FROM purchase_order_payments pp LEFT JOIN users u ON u.id=pp.recorded_by WHERE pp.po_id=$1 ORDER BY pp.payment_date DESC,pp.created_at DESC`,[req.params.id]);
+ res.json({payments:r.rows});
+}catch(e){next(e)}});
+router.post('/:id/payments',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
+ const client=await pool.connect();
+ try{
+  const amount=Number(req.body?.amount),method=String(req.body?.payment_method||'').trim(),date=req.body?.payment_date||new Date().toISOString().slice(0,10);
+  if(!Number.isFinite(amount)||amount<=0||!method)return res.status(400).json({error:'A positive payment amount and payment method are required.'});
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return res.status(400).json({error:'Enter a valid payment date.'});
+  await client.query('BEGIN');
+  const po=await client.query('SELECT id,total_amount FROM purchase_orders WHERE id=$1 FOR UPDATE',[req.params.id]);
+  if(!po.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Purchase order not found.'})}
+  const paid=await client.query('SELECT COALESCE(SUM(amount),0)::NUMERIC(14,2) AS paid FROM purchase_order_payments WHERE po_id=$1',[req.params.id]);
+  const outstanding=Number(po.rows[0].total_amount)-Number(paid.rows[0].paid);
+  if(amount>outstanding+0.005){await client.query('ROLLBACK');return res.status(400).json({error:`Payment exceeds the outstanding purchase-order balance of ₦${outstanding.toFixed(2)}.`})}
+  const saved=await client.query(`INSERT INTO purchase_order_payments(po_id,amount,payment_date,payment_method,reference_number,notes,recorded_by)
+   VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,[req.params.id,amount,date,method,req.body?.reference_number||null,req.body?.notes||null,req.user.id]);
+  await client.query('COMMIT');res.status(201).json({payment:saved.rows[0],amount_paid:Number(paid.rows[0].paid)+amount,balance_due:Math.max(0,outstanding-amount)});
+ }catch(e){await client.query('ROLLBACK').catch(()=>{});next(e)}
  finally{client.release()}
 });
 
