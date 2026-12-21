@@ -181,7 +181,7 @@ router.get('/advanced', allowRoles('pharmacist', 'accountant'), async (req, res,
   } catch(e){next(e);}
 });
 
-router.get('/settings', async (req, res, next) => {
+router.get('/settings', allowRoles('pharmacist'), async (req, res, next) => {
   try {
     const result = await query(`SELECT * FROM pharmacy_settings WHERE id = 1`);
     return res.json({ settings: result.rows[0] || null });
