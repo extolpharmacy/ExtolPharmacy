@@ -48,7 +48,7 @@ router.get('/', async (req, res, next) => {
          LEFT JOIN sale_items si ON si.sale_id = s.id
          LEFT JOIN drugs d ON d.id = si.drug_id
          LEFT JOIN drug_batches b ON b.id = si.batch_id
-        GROUP BY s.id, p.full_name, u.full_name
+        GROUP BY s.id, p.full_name, u.full_name, pay.amount_paid
         ORDER BY s.created_at DESC
         LIMIT $1 OFFSET $2`,
       [limit, offset]
