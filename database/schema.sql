@@ -114,6 +114,17 @@ CREATE TABLE IF NOT EXISTS sales (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS sale_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sale_id UUID NOT NULL REFERENCES sales(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+    payment_method TEXT NOT NULL,
+    received_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sale_payments_sale_created ON sale_payments (sale_id, created_at);
+
 CREATE TABLE IF NOT EXISTS sale_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     sale_id UUID NOT NULL REFERENCES sales(id) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -154,6 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_sales_patient ON sales (patient_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_drug ON sale_items (drug_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_batch ON sale_items (batch_id);
+CREATE INDEX IF NOT EXISTS idx_sale_payments_received_by ON sale_payments (received_by);
 
 -- Shared conversion expression implemented in triggers:
 -- pack = units_per_sachet * sachets_per_pack; sachet = units_per_sachet; unit = 1.
