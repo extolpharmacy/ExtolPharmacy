@@ -30,6 +30,7 @@ router.delete('/suppliers/:id',allowRoles('pharmacist'),async(req,res,next)=>{tr
 router.get('/',async(req,res,next)=>{try{
  const r=await query(`SELECT po.*,s.name AS supplier_name,
  COALESCE((SELECT SUM(pp.amount) FROM purchase_order_payments pp WHERE pp.po_id=po.id),0)::NUMERIC(14,2) AS amount_paid,
+ COALESCE((SELECT json_agg(json_build_object('amount',pp.amount,'payment_date',pp.payment_date,'payment_method',pp.payment_method,'reference_number',pp.reference_number,'notes',pp.notes) ORDER BY pp.payment_date DESC,pp.created_at DESC) FROM purchase_order_payments pp WHERE pp.po_id=po.id),'[]'::json) AS payments,
  COALESCE(json_agg(json_build_object(
  'id',poi.id,'drug_id',poi.drug_id,'generic_name',d.generic_name,'brand_name',d.brand_name,
  'batch_number',poi.batch_number,'expiry_date',poi.expiry_date,'quantity',poi.quantity,
