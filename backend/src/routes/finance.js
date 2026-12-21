@@ -86,6 +86,15 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/audit', async (req,res,next)=>{
+  try {
+    const result = await query(`SELECT a.transaction_id,a.action,a.old_values,a.new_values,a.changed_at,u.full_name AS changed_by_name
+      FROM other_financial_transaction_audit a LEFT JOIN users u ON u.id=a.changed_by
+      ORDER BY a.changed_at DESC LIMIT 10000`);
+    res.json({ audit: result.rows });
+  } catch(error) { next(error); }
+});
+
 router.get('/:id/history', async (req,res,next)=>{
   try {
     const result = await query(`SELECT a.id,a.action,a.old_values,a.new_values,a.changed_at,u.full_name AS changed_by_name
