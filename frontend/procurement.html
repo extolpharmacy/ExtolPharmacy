@@ -12,24 +12,25 @@
     <div class="toolbar"><input id="supplier-search" class="field search" placeholder="Search supplier…"><span class="muted small" id="supplier-count"></span><button class="btn btn-primary" id="add-supplier">＋ Add Supplier</button></div>
     <div class="card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Supplier</th><th>Contact</th><th>Email</th><th>Phone</th><th>Address</th><th>Lead time</th><th></th></tr></thead><tbody id="suppliers"><tr><td colspan="7" class="empty-state">Loading suppliers…</td></tr></tbody></table></div></div>
   </section>
+
+  <!-- Keep modal elements inside page-content because shell.js rebuilds the page from this container. -->
+  <div class="modal-backdrop" id="supplier-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3 id="supplier-modal-title">Add supplier</h3><button class="icon-button" data-close-supplier>×</button></div>
+  <form id="supplier-form"><input type="hidden" id="supplier-edit-id"><div class="form-grid">
+  <div class="form-group full"><label class="field-label">Supplier / Company name *</label><input class="field" id="supplier-name" required maxlength="180"></div>
+  <div class="form-group"><label class="field-label">Contact person</label><input class="field" id="supplier-contact"></div>
+  <div class="form-group"><label class="field-label">Phone</label><input class="field" id="supplier-phone"></div>
+  <div class="form-group"><label class="field-label">Email</label><input class="field" id="supplier-email" type="email"></div>
+  <div class="form-group"><label class="field-label">Expected delivery (calendar days) *</label><input class="field" id="supplier-lead" type="number" min="0" step="1" value="0" required></div>
+  <div class="form-group full"><label class="field-label">Business address</label><textarea class="field" id="supplier-address" rows="3" placeholder="Street, city, state, country"></textarea></div>
+  </div><div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close-supplier>Cancel</button><button type="submit" class="btn btn-primary" id="save-supplier">Save supplier</button></div></form></div></div>
+
+  <div class="modal-backdrop" id="po-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Create purchase order</h3><button class="icon-button" data-close-po>×</button></div>
+  <form id="po-form"><div class="form-grid"><div class="form-group full"><label class="field-label">Supplier *</label><select class="field" id="supplier-id" required><option value="">Choose supplier</option></select><p class="muted small" id="delivery-estimate"></p></div>
+  <div class="form-group full"><div class="flex justify-between items-center"><label class="field-label">Order items *</label><button class="btn" type="button" id="add-line">＋ Add item</button></div><div id="po-lines" class="grid gap-3"></div></div></div>
+  <div class="flex justify-between items-center mt-4"><span class="muted small">Estimated total</span><b id="po-total" class="mono">₦0.00</b></div>
+  <div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close-po>Cancel</button><button type="submit" class="btn btn-primary">Create purchase order</button></div></form>
+  </div></div>
 </div>
-
-<div class="modal-backdrop" id="supplier-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3 id="supplier-modal-title">Add supplier</h3><button class="icon-button" data-close-supplier>×</button></div>
-<form id="supplier-form"><input type="hidden" id="supplier-edit-id"><div class="form-grid">
-<div class="form-group full"><label class="field-label">Supplier / Company name *</label><input class="field" id="supplier-name" required maxlength="180"></div>
-<div class="form-group"><label class="field-label">Contact person</label><input class="field" id="supplier-contact"></div>
-<div class="form-group"><label class="field-label">Phone</label><input class="field" id="supplier-phone"></div>
-<div class="form-group"><label class="field-label">Email</label><input class="field" id="supplier-email" type="email"></div>
-<div class="form-group"><label class="field-label">Expected delivery (calendar days) *</label><input class="field" id="supplier-lead" type="number" min="0" step="1" value="0" required></div>
-<div class="form-group full"><label class="field-label">Business address</label><textarea class="field" id="supplier-address" rows="3" placeholder="Street, city, state, country"></textarea></div>
-</div><div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close-supplier>Cancel</button><button type="submit" class="btn btn-primary" id="save-supplier">Save supplier</button></div></form></div></div>
-
-<div class="modal-backdrop" id="po-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Create purchase order</h3><button class="icon-button" data-close-po>×</button></div>
-<form id="po-form"><div class="form-grid"><div class="form-group full"><label class="field-label">Supplier *</label><select class="field" id="supplier-id" required><option value="">Choose supplier</option></select><p class="muted small" id="delivery-estimate"></p></div>
-<div class="form-group full"><div class="flex justify-between items-center"><label class="field-label">Order items *</label><button class="btn" type="button" id="add-line">＋ Add item</button></div><div id="po-lines" class="grid gap-3"></div></div></div>
-<div class="flex justify-between items-center mt-4"><span class="muted small">Estimated total</span><b id="po-total" class="mono">₦0.00</b></div>
-<div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close-po>Cancel</button><button type="submit" class="btn btn-primary">Create purchase order</button></div></form>
-</div></div>
 
 <script src="/js/api.js"></script><script src="/js/shell.js"></script><script>
 (() => {
