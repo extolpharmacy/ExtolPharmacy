@@ -193,6 +193,7 @@ router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, 
 });
 
 router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+  const client = await pool.connect();
   try {
     const { batch_number, expiry_date, cost_price } = req.body || {};
     if (!String(batch_number || '').trim() || !expiry_date || cost_price === undefined) {
@@ -202,17 +203,55 @@ router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (re
     if (!Number.isFinite(cost) || cost < 0) {
       return res.status(400).json({ error: 'Cost price must be a non-negative amount' });
     }
-    const result = await query(
+
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT id, drug_id, batch_number FROM drug_batches WHERE id = $1 FOR UPDATE',
+      [req.params.id]
+    );
+    if (!current.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Batch not found' });
+    }
+
+    const batch = current.rows[0];
+    const updated = await client.query(
       'UPDATE drug_batches SET batch_number=$1, expiry_date=$2, cost_price=$3 WHERE id=$4 RETURNING *',
       [String(batch_number).trim(), expiry_date, cost, req.params.id]
     );
-    if (!result.rowCount) return res.status(404).json({ error: 'Batch not found' });
-    return res.json({ batch: result.rows[0] });
+
+    // Keep the originating procurement line(s) in sync with the edited batch cost.
+    const linked = await client.query(
+      'UPDATE purchase_order_items SET unit_cost=$1 WHERE drug_id=$2 AND batch_number=$3 RETURNING po_id',
+      [cost, batch.drug_id, batch.batch_number]
+    );
+    const orderIds = [...new Set(linked.rows.map(row => row.po_id))];
+    for (const orderId of orderIds) {
+      await client.query(
+        `UPDATE purchase_orders po
+            SET total_amount = COALESCE((
+              SELECT SUM(poi.quantity_in_base_units * poi.unit_cost)
+                FROM purchase_order_items poi
+               WHERE poi.po_id = po.id
+            ), 0)
+          WHERE po.id = $1`,
+        [orderId]
+      );
+    }
+
+    await client.query('COMMIT');
+    return res.json({
+      batch: updated.rows[0],
+      updated_purchase_orders: orderIds.length
+    });
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
     if (error.code === '23505') {
       return res.status(409).json({ error: 'That batch number already exists for this medicine' });
     }
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
