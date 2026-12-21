@@ -39,7 +39,7 @@ function values(body) {
     body.transaction_date || new Date().toISOString().slice(0, 10),
     body.transaction_type, String(body.category).trim(), String(body.description).trim(),
     gross, tax, Number(body.net_amount ?? (gross - tax)),
-    body.tax_treatment || 'not_applicable', body.tax_inclusive !== false,
+    body.tax_treatment || 'not_applicable', !(body.tax_inclusive === false || body.tax_inclusive === 'false'),
     body.transaction_type === 'expense' ? (body.expense_class || 'operating') : null,
     Number(body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)),
     (body.amount_paid ?? ((body.payment_status || 'paid') === 'paid' ? Number(body.net_amount ?? (gross - tax)) : 0)) > 0 ? (body.payment_date || body.transaction_date || new Date().toISOString().slice(0,10)) : null,
