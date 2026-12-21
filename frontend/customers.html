@@ -23,7 +23,7 @@
   <div class="page-heading"><div><h2>Patient directory</h2><p>Patient profiles, clinical notes and dispensing history.</p></div><button class="btn btn-primary" id="add-patient"><i data-lucide="user-plus"></i>Add Patient</button></div>
   <div class="toolbar"><input class="field search" id="search" placeholder="Search name, phone or patient ID…"><span class="muted small" id="count">Loading patients…</span></div>
   <div class="card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Date of birth</th><th>Allergies</th><th>Conditions</th><th></th></tr></thead><tbody id="patients"><tr><td colspan="6" class="empty-state">Loading patient records…</td></tr></tbody></table></div></div>
-</div>
+
 
 <div class="modal-backdrop" id="patient-modal"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="patient-modal-title">
   <div class="modal-head"><h3 id="patient-modal-title">Add patient</h3><button class="icon-button" data-close="patient-modal" aria-label="Close"><i data-lucide="x"></i></button></div>
@@ -41,6 +41,8 @@
   <div class="drawer-head"><div><div class="eyebrow">PATIENT RECORD</div><h2 class="text-lg font-bold mt-1" id="drawer-name">Clinical timeline</h2><p class="muted text-xs mt-1" id="drawer-meta"></p></div><button class="icon-button" id="close-drawer" aria-label="Close timeline"><i data-lucide="x"></i></button></div>
   <div class="drawer-body" id="drawer-content"><div class="empty-state">Select a patient to view their clinical timeline.</div></div>
 </aside>
+
+</div>
 
 <script src="/js/api.js"></script><script src="/js/shell.js"></script>
 <script>
