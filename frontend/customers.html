@@ -92,6 +92,13 @@
         <div class="sale-meta">${ev.cashier_name?`<span>Cashier: ${esc(ev.cashier_name)}</span>`:''}${ev.created_at?`<span>${esc(new Date(ev.created_at).toLocaleString())}</span>`:''}</div>
         <div class="table-wrap"><table class="sale-items"><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="sale-total"><span>Sale total</span><span>${money(ev.total_amount)}</span></div>
+        <div class="sale-meta"><span>Paid: <b>${money(ev.amount_paid)}</b></span><span>Outstanding: <b>${money(ev.balance_due)}</b></span></div>
+        ${Array.isArray(ev.payments)&&ev.payments.length?'<div class="small font-semibold mt-3">Payment history</div>'+ev.payments.map(p=>`<div class="sale-meta"><span>${money(p.amount)} · ${esc(p.payment_method)}</span><span>${p.created_at?esc(new Date(p.created_at).toLocaleString()):''}</span><span>${esc(p.received_by_name||'Staff')}</span></div>`).join(''):''}
+        ${Number(ev.balance_due)>0? `<form class="payment-entry mt-3" data-sale-payment="${esc(ev.id)}" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
+          <label class="small">Amount received<input class="field" name="amount" type="number" min="0.01" max="${Number(ev.balance_due)}" step="0.01" required placeholder="₦"></label>
+          <label class="small">Payment method<select class="field" name="payment_method"><option value="cash">Cash</option><option value="POS">POS</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select></label>
+          <button class="btn btn-primary" type="submit">Record payment</button>
+        </form>`:'<div class="pill pill-green mt-3">Fully paid</div>'}
       </div>
     </details>`;
   }
@@ -140,6 +147,7 @@
     catch(e){ $('#patients').innerHTML=`<tr><td colspan="6" class="empty-state">${esc(e.message)}</td></tr>`; PharmAPI.toast(e.message,'error'); }
   }
   async function timeline(id){
+    currentTimelinePatientId=id;
     $('#clinical-drawer').classList.add('open'); $('#drawer-backdrop').classList.add('open'); document.body.classList.add('drawer-open');
     $('#drawer-content').innerHTML='<div class="empty-state">Loading clinical history…</div>';
     const p = patients.find(x=>String(x.id)===String(id));
@@ -186,6 +194,22 @@
     }
   });
   $('#search').addEventListener('input',render);
+  $('#drawer-content').addEventListener('submit',async e=>{
+    const form=e.target.closest('[data-sale-payment]');
+    if(!form)return;
+    e.preventDefault();
+    const button=form.querySelector('button[type="submit"]');
+    if(button.disabled)return;
+    const body=Object.fromEntries(new FormData(form).entries());
+    button.disabled=true;button.textContent='Saving…';
+    try{
+      await PharmAPI.api(`/api/sales/${encodeURIComponent(form.dataset.salePayment)}/payments`,{method:'POST',body:{amount:Number(body.amount),payment_method:body.payment_method}});
+      PharmAPI.toast('Payment recorded successfully','success');
+      await timeline(currentTimelinePatientId);
+      await load();
+    }catch(err){PharmAPI.toast(err.message,'error');button.disabled=false;button.textContent='Record payment'}
+  });
+  let currentTimelinePatientId=null;
   $('#patients').addEventListener('click',async e=>{
     const timelineButton = e.target.closest('[data-timeline]');
     const editButton = e.target.closest('[data-edit]');
