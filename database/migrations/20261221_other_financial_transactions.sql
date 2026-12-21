@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_other_financial_audit_transaction
   ON other_financial_transaction_audit (transaction_id, changed_at DESC);
 
 CREATE OR REPLACE FUNCTION audit_other_financial_transaction()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $audit$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     INSERT INTO other_financial_transaction_audit
@@ -58,7 +58,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$audit$;
 
 DROP TRIGGER IF EXISTS trg_audit_other_financial_transaction ON other_financial_transactions;
 CREATE TRIGGER trg_audit_other_financial_transaction
