@@ -49,7 +49,7 @@
 (() => {
   const $ = s => document.querySelector(s), esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let patients = [];
-  const listFrom = data => Array.isArray(data) ? data : (data.patients || data.items || data.data || []);
+  const listFrom = data => Array.isArray(data) ? data : (data.customers || data.patients || data.items || data.data || []);
   function openModal(){ $('#patient-modal').classList.add('open'); }
   function closeModal(){ $('#patient-modal').classList.remove('open'); }
   function render(){
@@ -94,11 +94,23 @@
   document.querySelectorAll('[data-close="patient-modal"]').forEach(b=>b.addEventListener('click',closeModal));
   $('#patient-modal').addEventListener('click',e=>{if(e.target.id==='patient-modal')closeModal()});
   $('#patient-form').addEventListener('submit',async e=>{
-    e.preventDefault(); const body=Object.fromEntries(new FormData(e.currentTarget).entries());
+    e.preventDefault();
+    const form = e.currentTarget;
+    const body = Object.fromEntries(new FormData(form).entries());
     Object.keys(body).forEach(k=>{if(!body[k])body[k]=null});
-    const btn=e.currentTarget.querySelector('[type=submit]');btn.disabled=true;
-    try{await PharmAPI.api('/api/customers',{method:'POST',body});PharmAPI.toast('Patient added','success');e.currentTarget.reset();closeModal();await load();}
-    catch(err){PharmAPI.toast(err.message,'error')}finally{btn.disabled=false}
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      await PharmAPI.api('/api/customers',{method:'POST',body});
+      PharmAPI.toast('Patient added','success');
+      form.reset();
+      closeModal();
+      await load();
+    } catch(err) {
+      PharmAPI.toast(err.message,'error');
+    } finally {
+      btn.disabled = false;
+    }
   });
   $('#search').addEventListener('input',render);
   $('#patients').addEventListener('click',e=>{const b=e.target.closest('[data-timeline]');if(b)timeline(b.dataset.timeline)});
