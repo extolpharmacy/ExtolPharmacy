@@ -32,7 +32,7 @@ function toBaseUnits(quantity, unit, unitsPerSachet, sachetsPerPack) {
 router.get('/', async (req, res, next) => {
   try {
     const result = await query(
-      \`SELECT
+      `SELECT
           d.*,
           COALESCE(
             json_agg(json_build_object(
@@ -61,7 +61,7 @@ router.get('/', async (req, res, next) => {
        FROM drugs d
        LEFT JOIN drug_batches b ON b.drug_id = d.id
        GROUP BY d.id
-       ORDER BY d.generic_name, d.brand_name\`
+       ORDER BY d.generic_name, d.brand_name`
     );
     return res.json({ inventory: result.rows });
   } catch (error) {
@@ -97,11 +97,11 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
 
     await client.query('BEGIN');
     const drugResult = await client.query(
-      \`INSERT INTO drugs
+      `INSERT INTO drugs
         (sku, generic_name, brand_name, dosage_form, category, unit_price,
          reorder_threshold, is_cold_chain, is_controlled, units_per_sachet, sachets_per_pack)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       RETURNING *\`,
+       RETURNING *`,
       [sku, generic_name, brand_name, dosage_form, category, unit_price,
         reorder_threshold, Boolean(is_cold_chain), Boolean(is_controlled), ups, spp]
     );
@@ -109,10 +109,10 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
     let batch = null;
     if (openingQty > 0) {
       const batchResult = await client.query(
-        \`INSERT INTO drug_batches
+        `INSERT INTO drug_batches
           (drug_id, batch_number, expiry_date, quantity_remaining, cost_price, supplier_id)
          VALUES ($1,$2,$3,$4,$5,$6)
-         RETURNING *\`,
+         RETURNING *`,
         [drugResult.rows[0].id, batch_number, expiry_date, baseQty, cost_price, supplier_id]
       );
       batch = batchResult.rows[0];
@@ -230,11 +230,11 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
 
     await client.query('BEGIN');
     const batchResult = await client.query(
-      \`SELECT b.*, d.units_per_sachet, d.sachets_per_pack
+      `SELECT b.*, d.units_per_sachet, d.sachets_per_pack
          FROM drug_batches b
          JOIN drugs d ON d.id = b.drug_id
         WHERE b.id = $1
-        FOR UPDATE OF b\`,
+        FOR UPDATE OF b`,
       [req.params.id]
     );
 
@@ -257,10 +257,10 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
 
     const delta = adjustment * factor;
     const updated = await client.query(
-      \`UPDATE drug_batches
+      `UPDATE drug_batches
           SET quantity_remaining = quantity_remaining + $1
         WHERE id = $2 AND quantity_remaining + $1 >= 0
-        RETURNING *\`,
+        RETURNING *`,
       [delta, req.params.id]
     );
 
