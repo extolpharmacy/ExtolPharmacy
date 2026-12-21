@@ -28,6 +28,20 @@ CREATE TABLE IF NOT EXISTS other_financial_transactions (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS purchase_order_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  po_id UUID NOT NULL REFERENCES purchase_orders(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+  payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  payment_method TEXT NOT NULL,
+  reference_number TEXT,
+  notes TEXT,
+  recorded_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_po_payments_po_date ON purchase_order_payments (po_id, payment_date);
+CREATE INDEX IF NOT EXISTS idx_po_payments_date ON purchase_order_payments (payment_date);
+
 CREATE INDEX IF NOT EXISTS idx_other_financial_date_type
   ON other_financial_transactions (transaction_date, transaction_type);
 CREATE INDEX IF NOT EXISTS idx_other_financial_status
