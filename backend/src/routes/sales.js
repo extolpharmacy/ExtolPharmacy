@@ -36,8 +36,13 @@ router.get('/', async (req, res, next) => {
                 'quantity', si.quantity, 'quantity_unit', si.quantity_unit,
                 'quantity_in_base_units', si.quantity_in_base_units,
                 'unit_price', si.unit_price, 'subtotal', si.subtotal
-              ) ORDER BY d.generic_name) FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS items
+              ) ORDER BY d.generic_name) FILTER (WHERE si.id IS NOT NULL), '[]'::json) AS items,
+              COALESCE(pay.amount_paid, 0)::NUMERIC(12,2) AS amount_paid,
+              GREATEST(s.total_amount - COALESCE(pay.amount_paid, 0), 0)::NUMERIC(12,2) AS balance_due
          FROM sales s
+         LEFT JOIN LATERAL (
+           SELECT SUM(amount) AS amount_paid FROM sale_payments WHERE sale_id = s.id
+         ) pay ON TRUE
          LEFT JOIN patients p ON p.id = s.patient_id
          JOIN users u ON u.id = s.cashier_id
          LEFT JOIN sale_items si ON si.sale_id = s.id
@@ -57,9 +62,12 @@ router.get('/', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { patient_id = null, payment_method, items } = req.body || {};
+    const { patient_id = null, payment_method, amount_paid, items } = req.body || {};
     if (!payment_method || typeof payment_method !== 'string' || !Array.isArray(items) || !items.length) {
       return res.status(400).json({ error: 'payment_method and a non-empty items array are required' });
+    }
+    if (amount_paid !== undefined && (!Number.isFinite(Number(amount_paid)) || Number(amount_paid) < 0)) {
+      return res.status(400).json({ error: 'amount_paid must be a non-negative number' });
     }
 
     await client.query('BEGIN');
@@ -135,12 +143,78 @@ router.post('/', async (req, res, next) => {
       }
     }
 
+    const saleTotal = Number(total.toFixed(2));
+    const paid = amount_paid === undefined ? saleTotal : Number(Number(amount_paid).toFixed(2));
+    if (paid > saleTotal) {
+      throw Object.assign(new Error('Amount paid cannot exceed the sale total'), { status: 400 });
+    }
+    if (!patient_id && paid < saleTotal) {
+      throw Object.assign(new Error('Walk-in sales must be paid in full. Select a registered patient to record an outstanding balance.'), { status: 400 });
+    }
     const updatedSale = await client.query(
       `UPDATE sales SET total_amount = $1 WHERE id = $2 RETURNING *`,
-      [Number(total.toFixed(2)), sale.id]
+      [saleTotal, sale.id]
     );
+    if (paid > 0) {
+      await client.query(
+        `INSERT INTO sale_payments (sale_id, amount, payment_method, received_by)
+         VALUES ($1, $2, $3, $4)`,
+        [sale.id, paid, payment_method.trim(), req.user.id]
+      );
+    }
     await client.query('COMMIT');
-    return res.status(201).json({ receipt: { ...updatedSale.rows[0], items: receiptItems } });
+    return res.status(201).json({ receipt: { ...updatedSale.rows[0], amount_paid: paid, balance_due: Number((saleTotal-paid).toFixed(2)), items: receiptItems } });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/:id/payments', async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { amount, payment_method } = req.body || {};
+    const paymentAmount = Number(amount);
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      return res.status(400).json({ error: 'Enter a payment amount greater than zero' });
+    }
+    if (!payment_method || typeof payment_method !== 'string' || !payment_method.trim()) {
+      return res.status(400).json({ error: 'payment_method is required' });
+    }
+    await client.query('BEGIN');
+    const saleResult = await client.query(
+      `SELECT id, patient_id, total_amount FROM sales WHERE id = $1 FOR UPDATE`,
+      [req.params.id]
+    );
+    if (!saleResult.rowCount) throw Object.assign(new Error('Sale not found'), { status: 404 });
+    if (!saleResult.rows[0].patient_id) {
+      throw Object.assign(new Error('Payments can only be posted to a registered patient sale'), { status: 400 });
+    }
+    const paidResult = await client.query(
+      `SELECT COALESCE(SUM(amount), 0) AS amount_paid FROM sale_payments WHERE sale_id = $1`,
+      [req.params.id]
+    );
+    const alreadyPaid = Number(paidResult.rows[0].amount_paid);
+    const balance = Number(saleResult.rows[0].total_amount) - alreadyPaid;
+    const roundedAmount = Number(paymentAmount.toFixed(2));
+    if (roundedAmount > balance + 0.001) {
+      throw Object.assign(new Error(`Payment exceeds the outstanding balance of ₦${balance.toFixed(2)}`), { status: 400 });
+    }
+    const inserted = await client.query(
+      `INSERT INTO sale_payments (sale_id, amount, payment_method, received_by)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, sale_id, amount, payment_method, received_by, created_at`,
+      [req.params.id, roundedAmount, payment_method.trim(), req.user.id]
+    );
+    const newPaid = Number((alreadyPaid + roundedAmount).toFixed(2));
+    await client.query('COMMIT');
+    return res.status(201).json({
+      payment: inserted.rows[0],
+      amount_paid: newPaid,
+      balance_due: Number((Number(saleResult.rows[0].total_amount) - newPaid).toFixed(2))
+    });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     return next(error);
