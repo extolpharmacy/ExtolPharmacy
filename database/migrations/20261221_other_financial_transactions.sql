@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS other_financial_transactions (
   tax_inclusive BOOLEAN NOT NULL DEFAULT TRUE,
   expense_class TEXT
     CHECK (expense_class IS NULL OR expense_class IN ('operating','capital')),
+  amount_paid NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (amount_paid >= 0),
+  payment_date DATE,
   payment_status TEXT NOT NULL DEFAULT 'paid'
     CHECK (payment_status IN ('paid','unpaid','part_paid')),
   payment_method TEXT,
