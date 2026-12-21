@@ -3,6 +3,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script src="https://unpkg.com/lucide@latest"></script><link rel="stylesheet" href="/css/styles.css">
 <style>
 .report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.report-card{min-width:0}.bar-chart{height:250px;display:flex;align-items:end;gap:7px;padding:18px 4px 25px;border-bottom:1px solid var(--line);overflow-x:auto}.bar-group{flex:1;min-width:22px;display:flex;align-items:end;justify-content:center;gap:3px;height:100%;position:relative}.bar{width:min(17px,45%);min-height:2px;border-radius:4px 4px 0 0;background:#0F766E;transition:height .25s ease}.bar.spend{background:#CBD5E1}.bar-label{position:absolute;bottom:-22px;font-size:9px;color:#94A3B8;white-space:nowrap}.legend{display:flex;gap:14px;font-size:10px;color:var(--muted)}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}.report-table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.report-table th{color:var(--muted);font-weight:600;background:#F8FAFC}.report-table td:last-child,.report-table th:last-child{text-align:right}.table-scroll{overflow-x:auto}.section-title{font-weight:700;font-size:14px}.report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media(max-width:850px){.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.report-grid{grid-template-columns:1fr}}@media(max-width:480px){.report-kpis{grid-template-columns:1fr 1fr;gap:8px}.bar-chart{gap:4px}}
+
+.financial-overview{padding:20px}.financial-headline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}.financial-metric{background:var(--surface,#F8FAFC);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.financial-metric span,.financial-metric small{display:block;color:var(--muted);font-size:11px}.financial-metric strong{display:block;font-size:clamp(17px,2vw,23px);letter-spacing:-.04em;margin:7px 0;overflow-wrap:anywhere}.financial-metric small{font-size:10px}.financial-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.financial-detail{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.financial-detail h4{font-size:12px;font-weight:700;display:flex;align-items:center;gap:7px;margin:0 0 12px}.financial-detail h4 svg{width:15px;height:15px;color:var(--muted)}.financial-detail>div{display:flex;justify-content:space-between;gap:12px;font-size:11px;padding:7px 0;border-bottom:1px solid var(--line)}.financial-detail>div span{color:var(--muted)}.financial-detail>div b{text-align:right;font-variant-numeric:tabular-nums}.financial-detail .detail-total{font-weight:700;border-bottom:0;padding-top:10px}.financial-detail .detail-total span{color:var(--ink)}.financial-footnote{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}.financial-footnote b{color:var(--ink)}@media(max-width:900px){.financial-headline{grid-template-columns:repeat(2,minmax(0,1fr))}.financial-details{grid-template-columns:1fr}}@media(max-width:480px){.financial-overview{padding:14px}.financial-headline{gap:7px}.financial-metric{padding:10px}.financial-metric strong{font-size:17px}}
+:root[data-theme="dark"] .financial-metric{background:#172438}:root[data-theme="dark"] .financial-detail{background:transparent}
 </style></head><body>
 <div id="page-content">
 <div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><div class="flex gap-2"><button class="btn" id="print-report"><i data-lucide="printer"></i>Print / Save PDF</button><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div></div>
@@ -13,18 +16,43 @@
 <div class="card kpi"><div class="kpi-top">Transactions <span class="kpi-icon"><i data-lucide="receipt"></i></span></div><div class="kpi-value" id="transactions">—</div><div class="kpi-note">Recorded sales</div></div>
 <div class="card kpi"><div class="kpi-top">Units sold <span class="kpi-icon"><i data-lucide="package"></i></span></div><div class="kpi-value" id="units">—</div><div class="kpi-note">Base units across sale lines</div></div>
 </div>
-<section class="card mt-4">
-<div class="section-head"><div><div class="card-title">Consolidated financial summary</div><div class="muted small mt-1">Sales and non-sales activity for the selected period</div></div></div>
-<div class="report-kpis">
-<div><div class="stat-label">Other income</div><div class="kpi-value" id="other-income">—</div></div>
-<div><div class="stat-label">Other expenses</div><div class="kpi-value" id="other-expenses">—</div></div>
-<div><div class="stat-label">Total business income</div><div class="kpi-value" id="total-income">—</div></div>
-<div><div class="stat-label">Operating expenses</div><div class="kpi-value" id="operating-expenses">—</div></div>
-<div><div class="stat-label">Capital expenditure</div><div class="kpi-value" id="capital-expenditure">—</div></div>
-<div><div class="stat-label">Estimated operating result</div><div class="kpi-value" id="operating-result">—</div></div>
-</div>
-<div class="flex justify-between flex-wrap gap-3 mt-4 text-sm"><span>Drug procurement received: <b id="financial-procurement">—</b></span><span>Supplier payments made: <b id="procurement-cash">—</b></span><span>Other expenditure: <b id="financial-expenses">—</b></span><span>Tax recorded on other income: <b id="other-income-tax">—</b></span><span>Tax recorded on other expenses: <b id="other-expense-tax">—</b></span><span>Sales revenue: <b id="financial-sales">—</b></span><span>Sales cash received: <b id="sales-cash">—</b></span><span>Other income collected: <b id="income-cash">—</b></span><span>Other expenses paid: <b id="expense-cash">—</b></span><span>Tracked net cash movement: <b id="net-cash">—</b></span></div>
-<p class="muted text-xs mt-3" id="financial-note">Operating result is shown only when every sale line in the period has a verifiable cost snapshot. Procurement is shown separately and is not automatically treated as cash paid or cost of goods sold.</p>
+<section class="card mt-4 financial-overview">
+ <div class="section-head"><div><div class="card-title">Financial overview</div><div class="muted small mt-1">A clear view of income, spending, profitability and cash movement for the selected dates.</div></div></div>
+ <div class="financial-headline">
+  <div class="financial-metric"><span>Total business income</span><strong id="total-income">—</strong><small>Sales + other income</small></div>
+  <div class="financial-metric"><span>Total expenditure recorded</span><strong id="total-expenditure">—</strong><small>Received procurement + other expenses</small></div>
+  <div class="financial-metric"><span>Estimated operating profit</span><strong id="operating-result">—</strong><small id="operating-result-note">Based on verified sale costs</small></div>
+  <div class="financial-metric"><span>Net cash movement</span><strong id="net-cash">—</strong><small>Cash received less cash paid</small></div>
+ </div>
+ <div class="financial-details">
+  <div class="financial-detail">
+   <h4><i data-lucide="trending-up"></i> Income</h4>
+   <div><span>Drug sales revenue</span><b id="financial-sales">—</b></div>
+   <div><span>Other income</span><b id="other-income">—</b></div>
+   <div class="detail-total"><span>Total income</span><b id="detail-total-income">—</b></div>
+  </div>
+  <div class="financial-detail">
+   <h4><i data-lucide="receipt"></i> Expenditure recorded</h4>
+   <div><span>Drug procurement received</span><b id="financial-procurement">—</b></div>
+   <div><span>Other operating expenses</span><b id="operating-expenses">—</b></div>
+   <div><span>Capital expenditure</span><b id="capital-expenditure">—</b></div>
+   <div class="detail-total"><span>Total expenditure</span><b id="detail-total-expenditure">—</b></div>
+  </div>
+  <div class="financial-detail">
+   <h4><i data-lucide="wallet"></i> Cash flow</h4>
+   <div><span>Sales cash received</span><b id="sales-cash">—</b></div>
+   <div><span>Other income collected</span><b id="income-cash">—</b></div>
+   <div><span>Supplier payments</span><b id="procurement-cash">—</b></div>
+   <div><span>Other expenses paid</span><b id="expense-cash">—</b></div>
+   <div class="detail-total"><span>Total cash received</span><b id="total-cash-received">—</b></div>
+   <div class="detail-total"><span>Total cash paid</span><b id="total-cash-paid">—</b></div>
+  </div>
+ </div>
+ <div class="financial-footnote">
+  <span>Tax recorded on other income: <b id="other-income-tax">—</b></span>
+  <span>Tax recorded on other expenses: <b id="other-expense-tax">—</b></span>
+ </div>
+ <p class="muted text-xs mt-3" id="financial-note">Procurement received is the value of stock delivered, not necessarily cash paid. It is not deducted directly from profit; the cost of medicines is recognised as they are sold. Supplier payments are shown separately.</p>
 </section>
 <div class="report-grid">
 <div class="card report-card"><div class="section-head"><div><div class="card-title">Revenue vs. supplier payments</div><div class="muted small mt-1">Cumulative revenue and actual supplier payments by date</div></div><div class="legend"><span><i style="background:#0F766E"></i>Revenue</span><span><i style="background:#CBD5E1"></i >Payments</span></div></div><div id="chart" class="bar-chart"><div class="empty-state">Loading report data…</div></div><p class="muted text-xs mt-3">Each bar shows the running total from the start of the selected date range.</p></div>
@@ -71,7 +99,7 @@
   $('#range-note').textContent=(sales.summary?.transactions||0)+' sales';
   $('#profit').textContent=money(p.known_gross_profit);$('#profit-sales').textContent=money(p.sales_value);$('#profit-cost').textContent=money(p.known_cost);
   $('#profit-note').textContent=(p.costed_lines||0)+' of '+(p.lines||0)+' sale lines have a verifiable batch cost snapshot. Profit shown covers only those costed lines.';
-  const f=d.financial_summary||{};$('#other-income').textContent=money(f.other_income);$('#other-expenses').textContent=money(f.other_expenses);$('#total-income').textContent=money(f.total_income);$('#operating-expenses').textContent=money(f.operating_expenses);$('#capital-expenditure').textContent=money(f.capital_expenditure);$('#operating-result').textContent=f.estimated_operating_result===null?'Unavailable':money(f.estimated_operating_result);$('#financial-procurement').textContent=money(f.drug_procurement);$('#procurement-cash').textContent=money(f.procurement_cash_paid);$('#financial-expenses').textContent=money(f.other_expenses);$('#other-income-tax').textContent=money(f.other_income_tax_recorded);$('#other-expense-tax').textContent=money(f.other_expense_tax_recorded);$('#other-income-tax').textContent=money(f.other_income_tax_recorded);$('#other-expense-tax').textContent=money(f.other_expense_tax_recorded);$('#financial-sales').textContent=money(f.sales_revenue);$('#sales-cash').textContent=money(f.sales_cash_received);$('#income-cash').textContent=money(f.other_income_cash_received);$('#expense-cash').textContent=money(f.other_expense_cash_paid);$('#net-cash').textContent=money(f.tracked_net_cash_movement);$('#financial-note').textContent=f.estimated_operating_result===null?'Operating result cannot be reliably calculated because some historical sale lines have no recorded cost at the time of sale. Tax figures are manually recorded amounts, not a tax assessment. Supplier payments are tracked separately from purchase-order value.':'Operating result uses known gross profit plus other income less operating expenses; capital expenditure is separate. Tax figures are manually recorded amounts, not a tax assessment. Supplier payments are tracked separately from purchase-order value.';
+  const f=d.financial_summary||{};$('#other-income').textContent=money(f.other_income);$('#total-income').textContent=money(f.total_income);$('#detail-total-income').textContent=money(f.total_income);$('#total-expenditure').textContent=money(f.total_expenditure_recorded);$('#detail-total-expenditure').textContent=money(f.total_expenditure_recorded);$('#operating-result').textContent=f.estimated_operating_result===null?'Unavailable':money(f.estimated_operating_result);$('#operating-result-note').textContent=f.estimated_operating_result===null?'Some sale costs are not verified':'Known gross profit less operating expenses';$('#operating-expenses').textContent=money(f.operating_expenses);$('#capital-expenditure').textContent=money(f.capital_expenditure);$('#financial-procurement').textContent=money(f.drug_procurement);$('#procurement-cash').textContent=money(f.procurement_cash_paid);$('#other-income-tax').textContent=money(f.other_income_tax_recorded);$('#other-expense-tax').textContent=money(f.other_expense_tax_recorded);$('#financial-sales').textContent=money(f.sales_revenue);$('#sales-cash').textContent=money(f.sales_cash_received);$('#income-cash').textContent=money(f.other_income_cash_received);$('#expense-cash').textContent=money(f.other_expense_cash_paid);$('#total-cash-received').textContent=money(f.total_cash_received);$('#total-cash-paid').textContent=money(f.total_cash_paid);$('#net-cash').textContent=money(f.tracked_net_cash_movement);$('#financial-note').textContent=f.estimated_operating_result===null?'Operating profit is unavailable because some sale lines have no verified cost snapshot. The gross-profit figure covers only costed lines. Tax figures are manually recorded, not a tax assessment.':'Operating profit = known gross profit + other income − operating expenses. Capital expenditure is shown separately. Tax figures are manually recorded, not a tax assessment.';
   $('#stock-cost').textContent=money(inv.valuation?.cost_value);$('#stock-retail').textContent=money(inv.valuation?.retail_value);$('#stock-units').textContent=num(inv.valuation?.units);
   renderChart(sales.daily||[],proc.daily||[],$('#from').value,$('#to').value);
   table('#cashier-table',['Cashier','Transactions','Revenue'],(sales.by_cashier||[]).map(x=>'<tr><td>'+esc(x.cashier)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
