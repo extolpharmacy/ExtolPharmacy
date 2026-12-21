@@ -1,0 +1,109 @@
+const express = require('express');
+const { query } = require('../db');
+const { requireAuth, allowRoles } = require('../middleware/auth');
+
+const router = express.Router();
+router.use(requireAuth);
+
+const TYPES = ['income', 'expense'];
+const TAX_TREATMENTS = ['not_applicable', 'vatable', 'vat_exempt', 'zero_rated', 'withholding'];
+const PAYMENT_STATUSES = ['paid', 'unpaid', 'part_paid'];
+const EXPENSE_CLASSES = ['operating', 'capital'];
+
+function validate(body) {
+  const type = String(body.transaction_type || '');
+  const category = String(body.category || '').trim();
+  const description = String(body.description || '').trim();
+  const gross = Number(body.gross_amount);
+  const tax = Number(body.tax_amount || 0);
+  const net = Number(body.net_amount ?? (gross - tax));
+  if (!TYPES.includes(type)) return 'Select income or expense.';
+  if (!category || !description) return 'Category and description are required.';
+  if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(tax) || tax < 0 ||
+      !Number.isFinite(net) || net < 0 || tax > gross) return 'Enter valid gross, tax and net amounts.';
+  if (body.tax_treatment && !TAX_TREATMENTS.includes(body.tax_treatment)) return 'Invalid tax treatment.';
+  if (body.payment_status && !PAYMENT_STATUSES.includes(body.payment_status)) return 'Invalid payment status.';
+  if (type === 'expense' && body.expense_class && !EXPENSE_CLASSES.includes(body.expense_class)) return 'Invalid expense classification.';
+  return null;
+}
+
+function values(body) {
+  const gross = Number(body.gross_amount);
+  const tax = Number(body.tax_amount || 0);
+  return [
+    body.transaction_date || new Date().toISOString().slice(0, 10),
+    body.transaction_type, String(body.category).trim(), String(body.description).trim(),
+    gross, tax, Number(body.net_amount ?? (gross - tax)),
+    body.tax_treatment || 'not_applicable', body.tax_inclusive !== false,
+    body.transaction_type === 'expense' ? (body.expense_class || 'operating') : null,
+    body.payment_status || 'paid', body.payment_method || null,
+    body.counterparty || null, body.reference_number || null,
+    body.receipt_reference || null, body.notes || null
+  ];
+}
+
+const SELECT = `SELECT t.*, u.full_name AS recorded_by_name
+  FROM other_financial_transactions t
+  LEFT JOIN users u ON u.id=t.recorded_by`;
+
+router.get('/', async (req, res, next) => {
+  try {
+    const from = req.query.from || '1900-01-01';
+    const to = req.query.to || '2999-12-31';
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(from) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(to) || from > to)
+      return res.status(400).json({ error: 'A valid date range is required.' });
+    const [rows, totals] = await Promise.all([
+      query(`${SELECT} WHERE t.transaction_date BETWEEN $1::date AND $2::date ORDER BY t.transaction_date DESC,t.created_at DESC LIMIT 500`, [from, to]),
+      query(`SELECT
+        COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income,
+        COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses,
+        COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses,
+        COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure,
+        COALESCE(SUM(net_amount) FILTER(WHERE payment_status<>'paid' AND transaction_type='income'),0)::NUMERIC(14,2) AS unpaid_income,
+        COALESCE(SUM(net_amount) FILTER(WHERE payment_status<>'paid' AND transaction_type='expense'),0)::NUMERIC(14,2) AS unpaid_expenses
+        FROM other_financial_transactions WHERE transaction_date BETWEEN $1::date AND $2::date`, [from, to])
+    ]);
+    res.json({ transactions: rows.rows, totals: totals.rows[0], range: { from, to } });
+  } catch (error) { next(error); }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const error = validate(req.body || {});
+    if (error) return res.status(400).json({ error });
+    const v = values(req.body);
+    const result = await query(`INSERT INTO other_financial_transactions
+      (transaction_date,transaction_type,category,description,gross_amount,tax_amount,net_amount,
+       tax_treatment,tax_inclusive,expense_class,payment_status,payment_method,counterparty,
+       reference_number,receipt_reference,notes,recorded_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+      RETURNING *`, [...v, req.user.id]);
+    res.status(201).json({ transaction: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const error = validate(req.body || {});
+    if (error) return res.status(400).json({ error });
+    const v = values(req.body);
+    const result = await query(`UPDATE other_financial_transactions SET
+      transaction_date=$1,transaction_type=$2,category=$3,description=$4,gross_amount=$5,
+      tax_amount=$6,net_amount=$7,tax_treatment=$8,tax_inclusive=$9,expense_class=$10,
+      payment_status=$11,payment_method=$12,counterparty=$13,reference_number=$14,
+      receipt_reference=$15,notes=$16,updated_at=now()
+      WHERE id=$17 RETURNING *`, [...v, req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Transaction not found.' });
+    res.json({ transaction: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+router.delete('/:id', allowRoles('pharmacist'), async (req, res, next) => {
+  try {
+    const result = await query('DELETE FROM other_financial_transactions WHERE id=$1 RETURNING id', [req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Transaction not found.' });
+    res.json({ success: true });
+  } catch (error) { next(error); }
+});
+
+module.exports = router;
