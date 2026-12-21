@@ -32,7 +32,7 @@ function toBaseUnits(quantity, unit, unitsPerSachet, sachetsPerPack) {
 router.get('/', async (req, res, next) => {
   try {
     const result = await query(
-      \`SELECT
+      `SELECT
           d.*,
           COALESCE(
             json_agg(json_build_object(
@@ -61,7 +61,7 @@ router.get('/', async (req, res, next) => {
        FROM drugs d
        LEFT JOIN drug_batches b ON b.drug_id = d.id
        GROUP BY d.id
-       ORDER BY d.generic_name, d.brand_name\`
+       ORDER BY d.generic_name, d.brand_name`
     );
     return res.json({ inventory: result.rows });
   } catch (error) {
@@ -97,11 +97,11 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
 
     await client.query('BEGIN');
     const drugResult = await client.query(
-      \`INSERT INTO drugs
+      `INSERT INTO drugs
         (sku, generic_name, brand_name, dosage_form, category, unit_price,
          reorder_threshold, is_cold_chain, is_controlled, units_per_sachet, sachets_per_pack)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       RETURNING *\`,
+       RETURNING *`,
       [sku, generic_name, brand_name, dosage_form, category, unit_price,
         reorder_threshold, Boolean(is_cold_chain), Boolean(is_controlled), ups, spp]
     );
@@ -109,10 +109,10 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
     let batch = null;
     if (openingQty > 0) {
       const batchResult = await client.query(
-        \`INSERT INTO drug_batches
+        `INSERT INTO drug_batches
           (drug_id, batch_number, expiry_date, quantity_remaining, cost_price, supplier_id)
          VALUES ($1,$2,$3,$4,$5,$6)
-         RETURNING *\`,
+         RETURNING *`,
         [drugResult.rows[0].id, batch_number, expiry_date, baseQty, cost_price, supplier_id]
       );
       batch = batchResult.rows[0];
@@ -193,6 +193,7 @@ router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, 
 });
 
 router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+  const client = await pool.connect();
   try {
     const { batch_number, expiry_date, cost_price } = req.body || {};
     if (!String(batch_number || '').trim() || !expiry_date || cost_price === undefined) {
@@ -202,17 +203,55 @@ router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (re
     if (!Number.isFinite(cost) || cost < 0) {
       return res.status(400).json({ error: 'Cost price must be a non-negative amount' });
     }
-    const result = await query(
+
+    await client.query('BEGIN');
+    const current = await client.query(
+      'SELECT id, drug_id, batch_number FROM drug_batches WHERE id = $1 FOR UPDATE',
+      [req.params.id]
+    );
+    if (!current.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Batch not found' });
+    }
+
+    const batch = current.rows[0];
+    const updated = await client.query(
       'UPDATE drug_batches SET batch_number=$1, expiry_date=$2, cost_price=$3 WHERE id=$4 RETURNING *',
       [String(batch_number).trim(), expiry_date, cost, req.params.id]
     );
-    if (!result.rowCount) return res.status(404).json({ error: 'Batch not found' });
-    return res.json({ batch: result.rows[0] });
+
+    // Keep the originating procurement line(s) in sync with the edited batch cost.
+    const linked = await client.query(
+      'UPDATE purchase_order_items SET unit_cost=$1 WHERE drug_id=$2 AND batch_number=$3 RETURNING po_id',
+      [cost, batch.drug_id, batch.batch_number]
+    );
+    const orderIds = [...new Set(linked.rows.map(row => row.po_id))];
+    for (const orderId of orderIds) {
+      await client.query(
+        `UPDATE purchase_orders po
+            SET total_amount = COALESCE((
+              SELECT SUM(poi.quantity_in_base_units * poi.unit_cost)
+                FROM purchase_order_items poi
+               WHERE poi.po_id = po.id
+            ), 0)
+          WHERE po.id = $1`,
+        [orderId]
+      );
+    }
+
+    await client.query('COMMIT');
+    return res.json({
+      batch: updated.rows[0],
+      updated_purchase_orders: orderIds.length
+    });
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
     if (error.code === '23505') {
       return res.status(409).json({ error: 'That batch number already exists for this medicine' });
     }
     return next(error);
+  } finally {
+    client.release();
   }
 });
 
@@ -230,11 +269,11 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
 
     await client.query('BEGIN');
     const batchResult = await client.query(
-      \`SELECT b.*, d.units_per_sachet, d.sachets_per_pack
+      `SELECT b.*, d.units_per_sachet, d.sachets_per_pack
          FROM drug_batches b
          JOIN drugs d ON d.id = b.drug_id
         WHERE b.id = $1
-        FOR UPDATE OF b\`,
+        FOR UPDATE OF b`,
       [req.params.id]
     );
 
@@ -257,10 +296,10 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
 
     const delta = adjustment * factor;
     const updated = await client.query(
-      \`UPDATE drug_batches
+      `UPDATE drug_batches
           SET quantity_remaining = quantity_remaining + $1
         WHERE id = $2 AND quantity_remaining + $1 >= 0
-        RETURNING *\`,
+        RETURNING *`,
       [delta, req.params.id]
     );
 

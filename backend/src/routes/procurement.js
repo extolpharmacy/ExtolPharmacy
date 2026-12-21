@@ -35,7 +35,7 @@ router.get('/',async(req,res,next)=>{try{
  'quantity_unit',poi.quantity_unit,
  'quantity_in_base_units',poi.quantity*(CASE WHEN poi.quantity_unit='pack' THEN d.units_per_sachet*d.sachets_per_pack WHEN poi.quantity_unit='sachet' THEN d.units_per_sachet ELSE 1 END),
  'unit_cost',poi.unit_cost,
- 'line_total',poi.quantity*(CASE WHEN poi.quantity_unit='pack' THEN d.units_per_sachet*d.sachets_per_pack WHEN poi.quantity_unit='sachet' THEN d.units_per_sachet ELSE 1 END)*poi.unit_cost
+ 'line_total',poi.quantity_in_base_units*poi.unit_cost
  )) FILTER(WHERE poi.id IS NOT NULL),'[]'::json) AS items
  FROM purchase_orders po JOIN suppliers s ON s.id=po.supplier_id
  LEFT JOIN purchase_order_items poi ON poi.po_id=po.id LEFT JOIN drugs d ON d.id=poi.drug_id

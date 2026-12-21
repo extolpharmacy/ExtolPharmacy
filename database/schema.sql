@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     quantity INT NOT NULL CHECK (quantity > 0),
     unit_price NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0),
     subtotal NUMERIC(12,2) NOT NULL CHECK (subtotal >= 0),
+    cost_price_at_sale NUMERIC(12,2) CHECK (cost_price_at_sale IS NULL OR cost_price_at_sale >= 0),
     -- Checkout dropdown selection; quantity is expressed in quantity_unit.
     quantity_unit TEXT NOT NULL DEFAULT 'unit'
         CHECK (quantity_unit IN ('pack', 'sachet', 'unit')),

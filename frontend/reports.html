@@ -1,38 +1,85 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reports | ExtolPharmacy</title>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reports | ExtolPharmacy</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script src="https://unpkg.com/lucide@latest"></script><link rel="stylesheet" href="/css/styles.css">
-<style>.bar-chart{height:230px;display:flex;align-items:end;gap:12px;padding:18px 5px 0;border-bottom:1px solid var(--line)}.bar-group{flex:1;display:flex;align-items:end;justify-content:center;gap:5px;height:100%;position:relative}.bar{width:min(25px,40%);min-height:2px;border-radius:5px 5px 0 0;background:#0F766E}.bar.spend{background:#CBD5E1}.bar-label{position:absolute;bottom:-22px;font-size:9px;color:#94A3B8;white-space:nowrap}.legend{display:flex;gap:16px;font-size:10px;color:var(--muted)}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}</style></head><body>
-<div id="page-content"><div class="page-heading"><div><h2>Performance reports</h2><p>Track sales, procurement spend and product movement.</p></div><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div>
+<style>
+.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.report-card{min-width:0}.bar-chart{height:250px;display:flex;align-items:end;gap:7px;padding:18px 4px 25px;border-bottom:1px solid var(--line);overflow-x:auto}.bar-group{flex:1;min-width:22px;display:flex;align-items:end;justify-content:center;gap:3px;height:100%;position:relative}.bar{width:min(17px,45%);min-height:2px;border-radius:4px 4px 0 0;background:#0F766E;transition:height .25s ease}.bar.spend{background:#CBD5E1}.bar-label{position:absolute;bottom:-22px;font-size:9px;color:#94A3B8;white-space:nowrap}.legend{display:flex;gap:14px;font-size:10px;color:var(--muted)}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}.report-table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.report-table th{color:var(--muted);font-weight:600;background:#F8FAFC}.report-table td:last-child,.report-table th:last-child{text-align:right}.table-scroll{overflow-x:auto}.section-title{font-weight:700;font-size:14px}.report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media(max-width:850px){.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.report-grid{grid-template-columns:1fr}}@media(max-width:480px){.report-kpis{grid-template-columns:1fr 1fr;gap:8px}.bar-chart{gap:4px}}
+</style></head><body>
+<div id="page-content">
+<div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div>
 <div class="toolbar"><label class="small muted">From <input class="field" id="from" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><label class="small muted">To <input class="field" id="to" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><button class="btn btn-primary" id="apply">Apply filters</button><span class="muted small" id="range-note"></span></div>
-<div class="kpi-grid"><div class="card kpi"><div class="kpi-top">Revenue <span class="kpi-icon"><i data-lucide="wallet"></i></span></div><div class="kpi-value" id="revenue">—</div><div class="kpi-note">Sales in selected period</div></div><div class="card kpi"><div class="kpi-top">Procurement spend <span class="kpi-icon"><i data-lucide="truck"></i></span></div><div class="kpi-value" id="spend">—</div><div class="kpi-note">Purchase orders in selected period</div></div><div class="card kpi"><div class="kpi-top">Transactions <span class="kpi-icon"><i data-lucide="receipt"></i></span></div><div class="kpi-value" id="transactions">—</div><div class="kpi-note">Recorded sales</div></div><div class="card kpi"><div class="kpi-top">Units sold <span class="kpi-icon"><i data-lucide="package"></i></span></div><div class="kpi-value" id="units">—</div><div class="kpi-note">Total quantity across sale lines</div></div></div>
-<div class="content-grid"><div class="card"><div class="section-head"><div><div class="card-title">Revenue vs. spend</div><div class="muted small mt-1">Daily totals for the selected period</div></div><div class="legend"><span><i style="background:#0F766E"></i>Revenue</span><span><i style="background:#CBD5E1"></i>Spend</span></div></div><div id="chart" class="bar-chart"><div class="empty-state">Loading report data…</div></div></div>
-<div class="card"><div class="section-head"><div class="card-title">Report notes</div><i data-lucide="info" class="muted"></i></div><p class="muted text-xs leading-6">Values are calculated from the sales and procurement records returned by your Express API. Select a date range to refresh the report. Procurement spend is based on purchase-order totals; it may differ from cash paid if supplier balances are tracked separately.</p><div class="alert mt-4">Use the CSV export to retain a copy of the currently filtered report.</div></div></div>
-<div class="card mt-4"><div class="section-head"><div><div class="card-title">Top-selling drugs</div><div class="muted small mt-1">Ranked by units sold in the selected period</div></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Drug</th><th>SKU</th><th>Units sold</th><th>Sales value</th></tr></thead><tbody id="top-drugs"><tr><td colspan="5" class="empty-state">Loading top sellers…</td></tr></tbody></table></div></div>
+<div class="report-kpis">
+<div class="card kpi"><div class="kpi-top">Revenue <span class="kpi-icon"><i data-lucide="wallet"></i></span></div><div class="kpi-value" id="revenue">—</div><div class="kpi-note">Sales in selected period</div></div>
+<div class="card kpi"><div class="kpi-top">Procurement spend <span class="kpi-icon"><i data-lucide="truck"></i></span></div><div class="kpi-value" id="spend">—</div><div class="kpi-note">Received purchase orders</div></div>
+<div class="card kpi"><div class="kpi-top">Transactions <span class="kpi-icon"><i data-lucide="receipt"></i></span></div><div class="kpi-value" id="transactions">—</div><div class="kpi-note">Recorded sales</div></div>
+<div class="card kpi"><div class="kpi-top">Units sold <span class="kpi-icon"><i data-lucide="package"></i></span></div><div class="kpi-value" id="units">—</div><div class="kpi-note">Base units across sale lines</div></div>
+</div>
+<div class="report-grid">
+<div class="card report-card"><div class="section-head"><div><div class="card-title">Revenue vs. procurement spend</div><div class="muted small mt-1">Cumulative totals rise as activity is recorded</div></div><div class="legend"><span><i style="background:#0F766E"></i>Revenue</span><span><i style="background:#CBD5E1"></i>Spend</span></div></div><div id="chart" class="bar-chart"><div class="empty-state">Loading report data…</div></div><p class="muted text-xs mt-3">Each bar shows the running total from the start of the selected date range.</p></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Gross profit</div><i data-lucide="chart-no-axes-combined" class="muted"></i></div><div class="kpi-value" id="profit">—</div><p class="muted text-xs mt-2" id="profit-note">Calculated from the batch cost recorded when each item was sold.</p><div class="divider my-3"></div><div class="flex justify-between text-sm"><span class="muted">Sales value with known cost</span><b id="profit-sales">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Cost of goods sold</span><b id="profit-cost">—</b></div></div>
+</div>
+<div class="report-grid">
+<div class="card report-card"><div class="section-head"><div class="card-title">Sales by cashier</div></div><div class="table-scroll" id="cashier-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Sales by payment method</div></div><div class="table-scroll" id="payment-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Top-selling medicines</div></div><div class="table-scroll" id="top-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Procurement by supplier</div></div><div class="table-scroll" id="supplier-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Inventory valuation</div></div><div class="kpi-value" id="stock-cost">—</div><p class="muted text-xs mt-1">Current stock value at batch cost</p><div class="flex justify-between text-sm mt-3"><span class="muted">Potential retail value</span><b id="stock-retail">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Available base units</span><b id="stock-units">—</b></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Outstanding patient balances</div></div><div class="table-scroll" id="balance-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Low-stock medicines</div></div><div class="table-scroll" id="low-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Expired / soon-to-expire batches</div></div><div class="table-scroll" id="expiry-table"></div></div>
+</div>
+<div class="card mt-4"><div class="section-head"><div><div class="card-title">Purchase-order history</div><div class="muted small mt-1">Orders created in the selected date range</div></div></div><div class="table-scroll" id="orders-table"></div></div>
+<p class="muted text-xs mt-4">Historical sales created before batch-cost snapshots were introduced are excluded from gross-profit cost calculations because their original cost at sale time cannot be verified. Current inventory valuation uses remaining stock multiplied by each batch's current recorded cost.</p>
 </div>
 <script src="/js/api.js"></script><script src="/js/shell.js"></script><script>
 (() => {
  const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const dateInput=(d)=>{const x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
- const today=new Date(),monthStart=new Date(today.getFullYear(),today.getMonth(),1);$('#from').value=dateInput(monthStart);$('#to').value=dateInput(today);
- let rowsSales=[],rowsPO=[],salesLines=[];
- const arr=d=>Array.isArray(d)?d:(d.items||d.sales||d.orders||d.data||[]);
- function inRange(item){const raw=item.created_at||item.date||item.sale_date||item.ordered_at;if(!raw)return true;const d=dateInput(raw);return d>=$('#from').value&&d<=$('#to').value}
- function sum(o){return Number(o.total_amount??o.total??o.subtotal??0)||0}
- function build(){
-  const sales=rowsSales.filter(inRange),pos=rowsPO.filter(inRange),rev=sales.reduce((a,x)=>a+sum(x),0),spend=pos.filter(x=>String(x.status).toLowerCase()!=='draft').reduce((a,x)=>a+sum(x),0);
-  const units=sales.reduce((a,s)=>a+(s.items||s.sale_items||[]).reduce((b,i)=>b+Number(i.quantity||0),0),0);
-  $('#revenue').textContent=PharmAPI.money(rev);$('#spend').textContent=PharmAPI.money(spend);$('#transactions').textContent=sales.length.toLocaleString();$('#units').textContent=units.toLocaleString();$('#range-note').textContent=`${sales.length} sales · ${pos.length} purchase orders`;
-  const days={};const add=(date,key,value)=>{const k=dateInput(date);days[k]??={revenue:0,spend:0};days[k][key]+=value};
-  sales.forEach(s=>add(s.created_at||s.date||s.sale_date||today,'revenue',sum(s)));pos.filter(x=>String(x.status).toLowerCase()!=='draft').forEach(p=>add(p.created_at||p.ordered_at||today,'spend',sum(p)));
-  let labels=Object.keys(days).sort();if(!labels.length)labels=[$('#from').value,$('#to').value].filter((x,i,a)=>x&&a.indexOf(x)===i);
-  if(labels.length>14){const stride=Math.ceil(labels.length/14);labels=labels.filter((_,i)=>i%stride===0||i===labels.length-1)}
-  const max=Math.max(1,...labels.flatMap(k=>[days[k]?.revenue||0,days[k]?.spend||0]));
-  $('#chart').innerHTML=labels.length?labels.map(k=>{const v=days[k]||{revenue:0,spend:0};return `<div class="bar-group" title="${esc(k)} · Revenue ${PharmAPI.money(v.revenue)} · Spend ${PharmAPI.money(v.spend)}"><div class="bar" style="height:${Math.max(1,v.revenue/max*100)}%"></div><div class="bar spend" style="height:${Math.max(1,v.spend/max*100)}%"></div><span class="bar-label">${esc(k.slice(5))}</span></div>`}).join(''):'<div class="empty-state">No activity in this date range.</div>';
-  const totals={};sales.forEach(s=>(s.items||s.sale_items||[]).forEach(i=>{const id=i.drug_id||i.drug?.id||i.drug_name||i.name||'unknown';totals[id]??={name:i.generic_name||i.drug_name||i.drug?.generic_name||i.name||'Drug',sku:i.sku||i.drug?.sku||'—',qty:0,value:0};totals[id].qty+=Number(i.quantity||0);totals[id].value+=Number(i.subtotal??i.total??(Number(i.quantity||0)*Number(i.unit_price||0)))||0}));
-  const top=Object.values(totals).sort((a,b)=>b.qty-a.qty).slice(0,10);$('#top-drugs').innerHTML=top.length?top.map((d,i)=>`<tr><td class="mono">${i+1}</td><td><b>${esc(d.name)}</b></td><td class="mono">${esc(d.sku)}</td><td>${d.qty.toLocaleString()}</td><td class="mono">${PharmAPI.money(d.value)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">Sale line items are not available for this period.</td></tr>';
+ const money=v=>PharmAPI.money(Number(v||0)),num=v=>Number(v||0).toLocaleString(),dateFmt=v=>v?new Date(v).toLocaleDateString():'—';
+ const localDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const now=new Date();$('#from').value=localDate(new Date(now.getFullYear(),now.getMonth(),1));$('#to').value=localDate(now);
+ let report=null;
+ function table(target,headers,rows,empty='No records found.'){
+  $(target).innerHTML=rows.length?'<table class="report-table"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty-state">'+empty+'</div>';
  }
- async function load(){if($('#from').value&&$('#to').value&&$('#from').value>$('#to').value){PharmAPI.toast('The start date must be before the end date.','error');return}
-  $('#apply').disabled=true;try{const params=`?from=${encodeURIComponent($('#from').value)}&to=${encodeURIComponent($('#to').value)}`;const [s,p]=await Promise.all([PharmAPI.api('/api/sales'+params),PharmAPI.api('/api/procurement'+params)]);rowsSales=arr(s);rowsPO=arr(p);build()}catch(e){PharmAPI.toast(e.message,'error');$('#top-drugs').innerHTML=`<tr><td colspan="5" class="empty-state">${esc(e.message)}</td></tr>`}finally{$('#apply').disabled=false}}
- function csv(){const out=[['Report','ExtolPharmacy'],['From',$('#from').value],['To',$('#to').value],[],['Metric','Value'],['Revenue',$('#revenue').textContent],['Procurement spend',$('#spend').textContent],['Transactions',$('#transactions').textContent],['Units sold',$('#units').textContent],[],['Rank','Drug','SKU','Units sold','Sales value']];document.querySelectorAll('#top-drugs tr').forEach(tr=>{const cells=[...tr.querySelectorAll('td')].map(td=>td.textContent.trim());if(cells.length===5)out.push(cells)});const blob=new Blob([out.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`extolpharmacy-report-${$('#from').value}-to-${$('#to').value}.csv`;a.click();URL.revokeObjectURL(a.href)}
+ function renderChart(daily,spendDaily,from,to){
+  const byDay={};daily.forEach(x=>byDay[String(x.date).slice(0,10)]=Number(x.revenue||0));
+  const spendDay={};spendDaily.forEach(x=>spendDay[String(x.date).slice(0,10)]=Number(x.spend||0));
+  const dates=[];let cursor=new Date(from+'T12:00:00'),end=new Date(to+'T12:00:00');
+  while(cursor<=end&&dates.length<93){dates.push(localDate(cursor));cursor.setDate(cursor.getDate()+1)}
+  let rev=0,spend=0;const points=dates.map(d=>{rev+=byDay[d]||0;spend+=spendDay[d]||0;return{d,rev,spend}});
+  const max=Math.max(1,...points.flatMap(x=>[x.rev,x.spend]));
+  $('#chart').innerHTML=points.length?points.map(x=>'<div class="bar-group" title="'+esc(x.d)+' · Cumulative revenue '+money(x.rev)+' · Cumulative spend '+money(x.spend)+'"><div class="bar" style="height:'+Math.max(x.rev?1:0,x.rev/max*100)+'%"></div><div class="bar spend" style="height:'+Math.max(x.spend?1:0,x.spend/max*100)+'%"></div><span class="bar-label">'+esc(x.d.slice(5))+'</span></div>').join(''):'<div class="empty-state">No activity in this date range.</div>';
+ }
+ function render(d){
+  report=d;const sales=d.sales||{},proc=d.procurement||{},inv=d.inventory||{},p=d.profit||{};
+  $('#revenue').textContent=money(sales.summary?.revenue);$('#spend').textContent=money(proc.summary?.spend);
+  $('#transactions').textContent=num(sales.summary?.transactions);
+  $('#units').textContent=num(sales.summary?.units_sold);
+  $('#range-note').textContent=(sales.summary?.transactions||0)+' sales';
+  $('#profit').textContent=money(p.known_gross_profit);$('#profit-sales').textContent=money(p.sales_value);$('#profit-cost').textContent=money(p.known_cost);
+  $('#profit-note').textContent=(p.costed_lines||0)+' of '+(p.lines||0)+' sale lines have a verifiable batch cost snapshot. Profit shown covers only those costed lines.';
+  $('#stock-cost').textContent=money(inv.valuation?.cost_value);$('#stock-retail').textContent=money(inv.valuation?.retail_value);$('#stock-units').textContent=num(inv.valuation?.units);
+  renderChart(sales.daily||[],proc.daily||[],$('#from').value,$('#to').value);
+  table('#cashier-table',['Cashier','Transactions','Revenue'],(sales.by_cashier||[]).map(x=>'<tr><td>'+esc(x.cashier)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
+  table('#payment-table',['Method','Transactions','Revenue'],(sales.by_payment_method||[]).map(x=>'<tr><td>'+esc(x.payment_method)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
+  table('#top-table',['Medicine','SKU','Units','Sales'],(sales.top_drugs||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.sku)+'</td><td>'+num(x.units_sold)+'</td><td>'+money(x.sales_value)+'</td></tr>'));
+  table('#supplier-table',['Supplier','Orders','Spend'],(proc.by_supplier||[]).filter(x=>Number(x.purchase_orders)>0).map(x=>'<tr><td>'+esc(x.supplier)+'</td><td>'+num(x.purchase_orders)+'</td><td>'+money(x.spend)+'</td></tr>'));
+  table('#balance-table',['Patient','Phone','Unpaid sales','Balance'],(d.patient_balances||[]).map(x=>'<tr><td>'+esc(x.patient)+'</td><td>'+esc(x.phone||'—')+'</td><td>'+num(x.unpaid_sales)+'</td><td>'+money(x.balance_due)+'</td></tr>'));
+  table('#low-table',['Medicine','SKU','Available','Reorder at'],(inv.low_stock||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.sku)+'</td><td>'+num(x.available)+'</td><td>'+num(x.reorder_threshold)+'</td></tr>'));
+  table('#expiry-table',['Medicine','Batch','Expiry','Qty','Status'],(inv.expiry||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.batch_number)+'</td><td>'+dateFmt(x.expiry_date)+'</td><td>'+num(x.quantity_remaining)+'</td><td>'+esc(x.status)+'</td></tr>'));
+  table('#orders-table',['PO number','Supplier','Status','Total','Date'],(proc.orders||[]).map(x=>'<tr><td>'+esc(x.po_number)+'</td><td>'+esc(x.supplier)+'</td><td>'+esc(x.status)+'</td><td>'+money(x.total_amount)+'</td><td>'+dateFmt(x.created_at)+'</td></tr>'));
+ }
+ async function load(){
+  if($('#from').value>$('#to').value){PharmAPI.toast('The start date must be before the end date.','error');return}
+  $('#apply').disabled=true;
+  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value);const d=await PharmAPI.api('/api/reports/advanced'+q);render(d)}
+  catch(e){PharmAPI.toast(e.message,'error')}
+  finally{$('#apply').disabled=false}
+ }
+ function csv(){
+  if(!report)return;
+  const lines=[['ExtolPharmacy Advanced Report'],['From',$('#from').value],['To',$('#to').value],[],['Sales summary','Transactions','Revenue'],['',report.sales.summary.transactions,report.sales.summary.revenue],[],['Cashier','Transactions','Revenue'],...(report.sales.by_cashier||[]).map(x=>[x.cashier,x.transactions,x.revenue]),[],['Payment method','Transactions','Revenue'],...(report.sales.by_payment_method||[]).map(x=>[x.payment_method,x.transactions,x.revenue]),[],['Medicine','SKU','Units sold','Sales value'],...(report.sales.top_drugs||[]).map(x=>[x.drug,x.sku,x.units_sold,x.sales_value]),[],['Supplier','Orders','Spend'],...(report.procurement.by_supplier||[]).map(x=>[x.supplier,x.purchase_orders,x.spend]),[],['Patient','Phone','Unpaid sales','Balance'],...(report.patient_balances||[]).map(x=>[x.patient,x.phone,x.unpaid_sales,x.balance_due])];
+  const blob=new Blob([lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='extolpharmacy-advanced-report-'+$('#from').value+'-to-'+$('#to').value+'.csv';a.click();URL.revokeObjectURL(a.href);
+ }
  $('#apply').onclick=load;$('#export').onclick=csv;load();
 })();
 </script></body></html>

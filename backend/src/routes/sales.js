@@ -103,7 +103,7 @@ router.post('/', async (req, res, next) => {
 
       let remaining = baseUnits;
       const batchResult = await client.query(
-        `SELECT id, batch_number, expiry_date, quantity_remaining
+        `SELECT id, batch_number, expiry_date, quantity_remaining, cost_price
            FROM drug_batches
           WHERE drug_id = $1 AND expiry_date >= CURRENT_DATE AND quantity_remaining > 0
           ORDER BY expiry_date ASC, created_at ASC FOR UPDATE`,
@@ -116,9 +116,9 @@ router.post('/', async (req, res, next) => {
         const subtotal = Number((allocated * unitPrice).toFixed(2));
         const inserted = await client.query(
           `INSERT INTO sale_items
-            (sale_id, drug_id, batch_id, quantity, quantity_unit, quantity_in_base_units, unit_price, subtotal)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-          [sale.id, drug.id, batch.id, allocated, baseUnits === allocated ? unit : 'unit', allocated, unitPrice, subtotal]
+            (sale_id, drug_id, batch_id, quantity, quantity_unit, quantity_in_base_units, unit_price, subtotal, cost_price_at_sale)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+          [sale.id, drug.id, batch.id, allocated, baseUnits === allocated ? unit : 'unit', allocated, unitPrice, subtotal, Number(batch.cost_price)]
         );
         if (allocated === baseUnits) {
           await client.query(
