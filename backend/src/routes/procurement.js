@@ -16,7 +16,7 @@ const { requireAuth, allowRoles } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth);
 
-router.get('/suppliers', async (req,res,next)=>{try{
+router.get('/suppliers',allowRoles('pharmacist','technologist','accountant'), async (req,res,next)=>{try{
  const r=await query(`SELECT id,name,contact_person,phone,email,address,lead_time_days,created_at FROM suppliers ORDER BY name ASC`);
  res.json({suppliers:r.rows});
 }catch(e){next(e)}});
@@ -39,7 +39,7 @@ router.delete('/suppliers/:id',allowRoles('pharmacist'),async(req,res,next)=>{tr
 }catch(e){if(e.code==='23503')return res.status(409).json({error:'This supplier is linked to purchase orders or stock batches and cannot be deleted. You can edit the supplier instead.'});next(e)}});
 
 // Cost is stored and entered per individual base unit throughout procurement.
-router.get('/',async(req,res,next)=>{try{
+router.get('/',allowRoles('pharmacist','technologist','accountant'),async(req,res,next)=>{try{
  const r=await query(`SELECT po.*,s.name AS supplier_name,
  COALESCE((SELECT SUM(pp.amount) FROM purchase_order_payments pp WHERE pp.po_id=po.id),0)::NUMERIC(14,2) AS amount_paid,
  COALESCE((SELECT json_agg(json_build_object('amount',pp.amount,'payment_date',pp.payment_date,'payment_method',pp.payment_method,'reference_number',pp.reference_number,'notes',pp.notes) ORDER BY pp.payment_date DESC,pp.created_at DESC) FROM purchase_order_payments pp WHERE pp.po_id=po.id),'[]'::json) AS payments,
@@ -88,7 +88,7 @@ router.post('/',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
 });
 
 
-router.get('/:id/payments', async (req,res,next)=>{try{
+router.get('/:id/payments', allowRoles('pharmacist','technologist','accountant'), async (req,res,next)=>{try{
  const r=await query(`SELECT pp.*,u.full_name AS recorded_by_name FROM purchase_order_payments pp LEFT JOIN users u ON u.id=pp.recorded_by WHERE pp.po_id=$1 ORDER BY pp.payment_date DESC,pp.created_at DESC`,[req.params.id]);
  res.json({payments:r.rows});
 }catch(e){next(e)}});
