@@ -73,7 +73,7 @@ const SELECT = `SELECT t.*, u.full_name AS recorded_by_name, editor.full_name AS
   LEFT JOIN users u ON u.id=t.recorded_by
   LEFT JOIN users editor ON editor.id=t.updated_by`;
 
-router.get('/', async (req, res, next) => {
+router.get('/', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const from = req.query.from || '1900-01-01';
     const to = req.query.to || '2999-12-31';
@@ -96,7 +96,7 @@ router.get('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.get('/audit', async (req,res,next)=>{
+router.get('/audit', allowRoles('pharmacist', 'accountant'), async (req,res,next)=>{
   try {
     const result = await query(`SELECT a.transaction_id,a.action,a.old_values,a.new_values,a.changed_at,u.full_name AS changed_by_name
       FROM other_financial_transaction_audit a LEFT JOIN users u ON u.id=a.changed_by
@@ -105,7 +105,7 @@ router.get('/audit', async (req,res,next)=>{
   } catch(error) { next(error); }
 });
 
-router.get('/:id/history', async (req,res,next)=>{
+router.get('/:id/history', allowRoles('pharmacist', 'accountant'), async (req,res,next)=>{
   try {
     const result = await query(`SELECT a.id,a.action,a.old_values,a.new_values,a.changed_at,u.full_name AS changed_by_name
       FROM other_financial_transaction_audit a LEFT JOIN users u ON u.id=a.changed_by
@@ -114,7 +114,7 @@ router.get('/:id/history', async (req,res,next)=>{
   } catch(error) { next(error); }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const error = validate(req.body || {});
     if (error) return res.status(400).json({ error });
@@ -129,7 +129,7 @@ router.post('/', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const error = validate(req.body || {});
     if (error) return res.status(400).json({ error });
