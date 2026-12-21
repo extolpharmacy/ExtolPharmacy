@@ -26,13 +26,14 @@ function validate(body) {
   if (body.tax_treatment && !TAX_TREATMENTS.includes(body.tax_treatment)) return 'Invalid tax treatment.';
   if (body.payment_status && !PAYMENT_STATUSES.includes(body.payment_status)) return 'Invalid payment status.';
   const status = body.payment_status || 'paid';
-  const paid = Number(body.amount_paid ?? (status === 'paid' ? net : 0));
+  const amountDue = inclusive ? gross : gross + tax;
+  const paid = Number(body.amount_paid ?? (status === 'paid' ? amountDue : 0));
   if (!Number.isFinite(paid) || paid < 0 || paid > net) return 'Amount paid must be between zero and the net amount.';
   if (Math.abs(net - calculatedNet) > 0.01) return 'Net amount does not match the gross amount and tax treatment.';
-  const amountDue = inclusive ? gross : gross + tax;
   if (paid > amountDue) return 'Amount paid cannot exceed the total amount due.';
   if (status === 'paid' && Math.abs(paid - amountDue) > 0.01) return 'For a paid transaction, amount paid must equal the total amount due.';
   if (status === 'unpaid' && paid !== 0) return 'For an unpaid transaction, amount paid must be zero.';
+  if (status === 'part_paid' && (paid <= 0 || paid >= amountDue)) return 'For a part-paid transaction, enter an amount greater than zero and less than the total due.';
   if (type === 'expense' && body.expense_class && !EXPENSE_CLASSES.includes(body.expense_class)) return 'Invalid expense classification.';
   return null;
 }
