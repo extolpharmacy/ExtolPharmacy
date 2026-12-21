@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, allowRoles } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -97,7 +97,7 @@ router.get('/:id/timeline', async (req, res, next) => {
   }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   try {
     const { full_name, phone = null, date_of_birth = null, allergies = null, chronic_conditions = null } = req.body || {};
     if (!full_name || typeof full_name !== 'string' || !full_name.trim()) {
@@ -121,7 +121,7 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', allowRoles('pharmacist'), async (req, res, next) => {
   try {
     const patient = await query(
       `SELECT id, full_name FROM patients WHERE id = $1`,
@@ -149,7 +149,7 @@ router.delete('/:id', async (req, res, next) => {
   }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   try {
     const {
       full_name,
