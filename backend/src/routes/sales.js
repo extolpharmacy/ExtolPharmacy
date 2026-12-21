@@ -1,6 +1,6 @@
 const express = require('express');
 const { pool, query } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, allowRoles } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -21,7 +21,7 @@ function convertQuantity(quantity, unit, unitsPerSachet, sachetsPerPack) {
   return base;
 }
 
-router.get('/', async (req, res, next) => {
+router.get('/', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '50', 10), 1), 200);
     const offset = Math.max(Number.parseInt(req.query.offset || '0', 10), 0);
@@ -59,7 +59,7 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { patient_id = null, payment_method, amount_paid, items } = req.body || {};
@@ -172,7 +172,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.post('/:id/payments', async (req, res, next) => {
+router.post('/:id/payments', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { amount, payment_method } = req.body || {};
