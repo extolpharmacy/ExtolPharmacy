@@ -28,7 +28,7 @@ function validate(body) {
   const status = body.payment_status || 'paid';
   const amountDue = inclusive ? gross : gross + tax;
   const paid = Number(body.amount_paid ?? (status === 'paid' ? amountDue : 0));
-  if (!Number.isFinite(paid) || paid < 0 || paid > net) return 'Amount paid must be between zero and the net amount.';
+  if (!Number.isFinite(paid) || paid < 0) return 'Enter a valid amount paid.';
   if (Math.abs(net - calculatedNet) > 0.01) return 'Net amount does not match the gross amount and tax treatment.';
   if (paid > amountDue) return 'Amount paid cannot exceed the total amount due.';
   if (status === 'paid' && Math.abs(paid - amountDue) > 0.01) return 'For a paid transaction, amount paid must equal the total amount due.';
