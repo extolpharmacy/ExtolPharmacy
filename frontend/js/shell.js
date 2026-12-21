@@ -4,7 +4,7 @@
   const routes = [
     ['/dashboard', 'LayoutDashboard', 'Dashboard'],
     ['/checkout', 'ShoppingCart', 'Checkout'],
-    ['/dispensary', 'ClipboardList', 'Dispensary'],
+    ['/finance', 'ArrowLeftRight', 'Other Income & Expenses'],
     ['/customers', 'Users', 'Customers'],
     ['/inventory', 'Package', 'Inventory'],
     ['/procurement', 'Truck', 'Procurement'],
@@ -13,6 +13,8 @@
   ];
   const title = routes.find(([url]) => url === path)?.[2] || 'Dashboard';
 
+  const savedTheme = localStorage.getItem('extol-theme') || 'light';
+  document.documentElement.dataset.theme = savedTheme;
   document.body.classList.add('app-page');
   const shell = document.createElement('div');
   shell.className = 'app-shell';
@@ -39,6 +41,7 @@
         <button class="icon-button mobile-menu" id="menu-toggle" aria-label="Toggle navigation"><i data-lucide="menu"></i></button>
         <div><div class="eyebrow">EXTOLPHARMACY / WORKSPACE</div><h1>${title}</h1></div>
         <div class="topbar-right">
+          <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch theme"><i data-lucide="moon"></i></button>
           <span class="live-indicator"><i></i> System active</span>
           <div class="staff-badge"><span class="avatar">${(user?.full_name || 'S').slice(0,1).toUpperCase()}</span>
             <span><b>${escapeHTML(user?.full_name || 'Staff')}</b><small>${escapeHTML(user?.role || 'staff')}</small></span>
@@ -51,6 +54,10 @@
   document.body.appendChild(shell);
   document.getElementById('logout-button').addEventListener('click', () => window.PharmAPI.logout());
   document.getElementById('menu-toggle').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
+  const themeButton = document.getElementById('theme-toggle');
+  const renderThemeButton = () => { const dark = document.documentElement.dataset.theme === 'dark'; themeButton.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`; themeButton.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); window.lucide?.createIcons(); };
+  themeButton.addEventListener('click', () => { const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = next; localStorage.setItem('extol-theme', next); renderThemeButton(); });
+  renderThemeButton();
   window.lucide?.createIcons();
   function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
