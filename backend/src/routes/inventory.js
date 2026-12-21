@@ -255,6 +255,17 @@ router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (re
   }
 });
 
+router.get('/adjustments', async (req,res,next)=>{
+  try {
+    const result=await query(`SELECT a.id,a.batch_id,a.drug_id,a.quantity_entered,a.quantity_unit,
+      a.quantity_delta_base_units,a.quantity_before_base_units,a.quantity_after_base_units,
+      a.reason,a.created_at,u.full_name AS adjusted_by_name
+      FROM inventory_stock_adjustments a LEFT JOIN users u ON u.id=a.adjusted_by
+      ORDER BY a.created_at DESC LIMIT 10000`);
+    res.json({adjustments:result.rows});
+  } catch(error){next(error);}
+});
+
 router.get('/batches/:id/adjustments', async (req,res,next)=>{
   try {
     const result=await query(`SELECT a.id,a.quantity_entered,a.quantity_unit,a.quantity_delta_base_units,
