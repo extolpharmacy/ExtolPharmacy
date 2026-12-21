@@ -158,6 +158,8 @@ router.get('/advanced', async (req, res, next) => {
       other_income: otherIncome,
       total_income: Number(summary.rows[0].revenue || 0) + otherIncome,
       drug_procurement: Number(procurementSummary.rows[0].spend || 0),
+      total_expenditure_recorded: Number(procurementSummary.rows[0].spend || 0) + Number(other.other_expenses || 0),
+      cost_of_goods_sold_known: Number(profit.rows[0].known_cost || 0),
       procurement_cash_paid: Number(procurementSummary.rows[0].cash_paid || 0),
       other_expenses: Number(other.other_expenses || 0),
       other_income_tax_recorded: Number(other.other_income_tax_recorded || 0),
@@ -169,6 +171,8 @@ router.get('/advanced', async (req, res, next) => {
       other_expense_cash_paid: Number(other.expense_cash_paid || 0),
       sales_cash_received: Number(salesCashReceived.rows[0].sales_cash_received || 0),
       tracked_net_cash_movement: Number(salesCashReceived.rows[0].sales_cash_received || 0) + Number(other.income_cash_received || 0) - Number(procurementSummary.rows[0].cash_paid || 0) - Number(other.expense_cash_paid || 0),
+      total_cash_received: Number(salesCashReceived.rows[0].sales_cash_received || 0) + Number(other.income_cash_received || 0),
+      total_cash_paid: Number(procurementSummary.rows[0].cash_paid || 0) + Number(other.expense_cash_paid || 0),
       estimated_operating_result: fullyCosted ? knownGrossProfit + otherIncome - operatingExpenses : null,
       gross_profit_cost_coverage: { lines: Number(profit.rows[0].lines || 0), costed_lines: Number(profit.rows[0].costed_lines || 0), complete: fullyCosted }
     };
