@@ -9,6 +9,7 @@ const salesRoutes = require('./routes/sales');
 const procurementRoutes = require('./routes/procurement');
 const customersRoutes = require('./routes/customers');
 const reportsRoutes = require('./routes/reports');
+const financeRoutes = require('./routes/finance');
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use('/api/sales', salesRoutes);
 app.use('/api/procurement', procurementRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/reports', reportsRoutes);
+app.use('/api/finance', financeRoutes);
 app.use('/api', reportsRoutes); // exposes GET /api/settings and PUT /api/settings
 
 app.use((req, res) => {
