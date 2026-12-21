@@ -140,4 +140,53 @@ router.patch('/users/:id', requireAuth, allowRoles('administrator'), async (req,
   } catch (error) { return next(error); }
 });
 
+
+router.delete('/users/:id', requireAuth, allowRoles('administrator'), async (req, res, next) => {
+  try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
+    }
+    const current = await query(
+      'SELECT id, role, status FROM users WHERE id = $1',
+      [req.params.id]
+    );
+    if (!current.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
+
+    if (current.rows[0].role === 'administrator' && current.rows[0].status === 'approved') {
+      const count = await query(
+        `SELECT COUNT(*)::int AS total FROM users
+          WHERE role = 'administrator' AND status = 'approved' AND id <> $1`,
+        [req.params.id]
+      );
+      if (count.rows[0].total < 1) {
+        return res.status(409).json({ error: 'You cannot delete the last approved administrator account.' });
+      }
+    }
+
+    const history = await query(
+      'SELECT COUNT(*)::int AS total FROM sales WHERE cashier_id = $1',
+      [req.params.id]
+    );
+    if (history.rows[0].total > 0) {
+      return res.status(409).json({
+        error: 'This account is linked to historical sales and cannot be permanently deleted. Suspend the account instead to prevent future access while preserving the sales audit trail.'
+      });
+    }
+
+    const deleted = await query(
+      'DELETE FROM users WHERE id = $1 RETURNING id, full_name, email',
+      [req.params.id]
+    );
+    if (!deleted.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
+    return res.json({ success: true, deleted_user: deleted.rows[0] });
+  } catch (error) {
+    if (error.code === '23503') {
+      return res.status(409).json({
+        error: 'This account is referenced by historical records and cannot be permanently deleted. Suspend the account instead to preserve the audit trail.'
+      });
+    }
+    return next(error);
+  }
+});
+
 module.exports = router;
