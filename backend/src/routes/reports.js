@@ -93,7 +93,7 @@ router.get('/summary', async (req, res, next) => {
           WHERE created_at >= date_trunc('month', CURRENT_DATE)
             AND status = 'received'`
       ),
-      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses FROM other_financial_transactions WHERE transaction_date >= date_trunc('month', CURRENT_DATE)`),
+      query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(tax_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income_tax_recorded, COALESCE(SUM(tax_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expense_tax_recorded, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses FROM other_financial_transactions WHERE transaction_date >= date_trunc('month', CURRENT_DATE)`),
       query(`SELECT COALESCE(SUM(amount),0)::NUMERIC(14,2) AS cash_paid FROM purchase_order_payments WHERE payment_date >= date_trunc('month', CURRENT_DATE)`),
       query(`SELECT COUNT(*)::INT AS lines,COUNT(cost_price_at_sale)::INT AS costed_lines,COALESCE(SUM(subtotal-cost_price_at_sale*quantity_in_base_units),0)::NUMERIC(14,2) AS known_gross_profit FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.created_at >= date_trunc('month', CURRENT_DATE)`)
 
@@ -160,6 +160,8 @@ router.get('/advanced', async (req, res, next) => {
       drug_procurement: Number(procurementSummary.rows[0].spend || 0),
       procurement_cash_paid: Number(procurementSummary.rows[0].cash_paid || 0),
       other_expenses: Number(other.other_expenses || 0),
+      other_income_tax_recorded: Number(other.other_income_tax_recorded || 0),
+      other_expense_tax_recorded: Number(other.other_expense_tax_recorded || 0),
       operating_expenses: operatingExpenses,
       capital_expenditure: Number(other.capital_expenditure || 0),
       known_gross_profit: knownGrossProfit,
