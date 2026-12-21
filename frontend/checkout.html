@@ -30,6 +30,8 @@
 <div id="cart" style="margin-top:14px"><div class="empty-state">Your cart is empty.</div></div>
 <div class="cart-total"><span>Total</span><span id="cart-total">₦0.00</span></div>
 <label class="field-label">Payment method</label><select id="payment-method" class="field"><option value="cash">Cash</option><option value="POS">POS</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select>
+<label class="field-label" for="amount-paid" style="margin-top:12px">Amount paid (₦)</label><input id="amount-paid" class="field" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Enter amount received">
+<div id="payment-hint" class="small muted" style="margin-top:6px">Walk-in customers must pay in full.</div>
 <button id="complete-sale" class="btn btn-primary" style="width:100%;margin-top:14px">Complete sale <i data-lucide="arrow-right"></i></button>
 </section></div>
 <div class="modal-backdrop" id="receipt-modal"><div class="modal"><div class="modal-head"><h3>Sale completed</h3><button class="icon-button" data-close="receipt-modal"><i data-lucide="x"></i></button></div><div id="receipt-content"></div><button class="btn btn-primary" style="width:100%;margin-top:16px" onclick="location.reload()">New sale</button></div></div>
@@ -52,6 +54,7 @@ function renderPatientResults(){
 async function selectPatient(id){
   selectedPatient=patients.find(p=>p.id===id)||null;
   patientResults.style.display='none';
+  updatePaymentHint();
   patientSearch.value=selectedPatient?selectedPatient.full_name:'';
   selectedPatientLabel.innerHTML=selectedPatient?`Selected: <b>${esc(selectedPatient.full_name)}</b> · ${esc(selectedPatient.phone||'No phone number')} <button type="button" id="clear-patient" class="btn" style="margin-left:8px">Clear</button>`:'Walk-in customer — no patient selected.';
   const clear=document.getElementById('clear-patient');
@@ -67,6 +70,7 @@ async function selectPatient(id){
 function clearPatient(){
   selectedPatient=null;patientSearch.value='';patientResults.style.display='none';
   selectedPatientLabel.textContent='Walk-in customer — no patient selected.';
+  updatePaymentHint();
   document.getElementById('allergy-alert').innerHTML='';
 }
 async function init(){try{const [i,c]=await Promise.all([PharmAPI.api('/api/inventory'),PharmAPI.api('/api/customers')]);drugs=i.inventory||[];patients=c.customers||[];renderDrugs();}catch(e){PharmAPI.toast(e.message,'error')}}
@@ -78,10 +82,23 @@ function renderCart(){
   document.getElementById('cart-count').textContent=baseCount+' base units';
   document.getElementById('cart').innerHTML=cart.length?cart.map(x=>{const factor=unitFactor(x.drug,x.quantity_unit);const unitPrice=Number(x.drug.unit_price)||0;return `<div class="cart-row checkout-cart-item"><div style="min-width:0;flex:1"><b>${esc(x.drug.brand_name||x.drug.generic_name)}</b><div class="muted small">${PharmAPI.money(unitPrice*factor)} / ${x.quantity_unit} · ${factor} base units per ${x.quantity_unit}</div><div class="small muted">Line total: <b>${PharmAPI.money(x.quantity*factor*unitPrice)}</b></div></div><div class="checkout-quantity-controls"><input class="field checkout-quantity" type="number" min="1" step="1" inputmode="numeric" aria-label="Quantity" value="${x.quantity}" data-quantity="${x.id}"><select class="field checkout-unit" aria-label="Sale unit" data-unit="${x.id}"><option value="unit" ${x.quantity_unit==='unit'?'selected':''}>Unit</option><option value="sachet" ${x.quantity_unit==='sachet'?'selected':''}>Sachet</option><option value="pack" ${x.quantity_unit==='pack'?'selected':''}>Pack</option></select><button class="btn" type="button" data-remove="${x.id}" aria-label="Remove item">×</button></div></div>`}).join(''):'<div class="empty-state">Your cart is empty.</div>';
   document.getElementById('cart-total').textContent=PharmAPI.money(cart.reduce((a,x)=>a+x.quantity*unitFactor(x.drug,x.quantity_unit)*Number(x.drug.unit_price||0),0));
+  updatePaymentHint();
   document.querySelectorAll('[data-quantity]').forEach(input=>input.onchange=()=>{const x=cart.find(y=>y.id===input.dataset.quantity);const q=Number(input.value);if(!Number.isSafeInteger(q)||q<1){PharmAPI.toast('Enter a quantity of at least 1','error');input.value=x.quantity;return}x.quantity=q;renderCart()});
   document.querySelectorAll('[data-unit]').forEach(select=>select.onchange=()=>{const x=cart.find(y=>y.id===select.dataset.unit);x.quantity_unit=select.value;renderCart()});
   document.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{cart=cart.filter(x=>x.id!==button.dataset.remove);renderCart()});
 }
+const amountPaidInput=document.getElementById('amount-paid');
+const paymentHint=document.getElementById('payment-hint');
+function updatePaymentHint(){
+  const total=cart.reduce((a,x)=>a+x.quantity*unitFactor(x.drug,x.quantity_unit)*Number(x.drug.unit_price||0),0);
+  const entered=amountPaidInput.value.trim()===''?total:Number(amountPaidInput.value);
+  const balance=total-entered;
+  paymentHint.textContent=selectedPatient
+    ? (balance>0?(`Outstanding patient balance: ${PharmAPI.money(balance)}`):'Payment will settle this sale in full.')
+    : (balance>0?'Walk-in customers must pay in full.':'Walk-in sale will be paid in full.');
+  amountPaidInput.max=total.toFixed(2);
+}
+amountPaidInput.addEventListener('input',updatePaymentHint);
 document.getElementById('drug-search').oninput=renderDrugs;
 patientSearch.addEventListener('input',()=>{
   if(selectedPatient && patientSearch.value.trim()!==selectedPatient.full_name)clearPatient();
@@ -103,6 +120,7 @@ document.getElementById('complete-sale').onclick=async()=>{
     const out=await PharmAPI.api('/api/sales',{method:'POST',body:{
       patient_id:selectedPatient?.id||null,
       payment_method:document.getElementById('payment-method').value,
+      amount_paid:amountPaidInput.value.trim()===''?Number(cart.reduce((a,x)=>a+x.quantity*unitFactor(x.drug,x.quantity_unit)*Number(x.drug.unit_price||0),0).toFixed(2)):Number(amountPaidInput.value),
       items:cart.map(x=>({drug_id:x.id,quantity:x.quantity,quantity_unit:x.quantity_unit}))
     }});
     const r=out.receipt;
@@ -112,12 +130,14 @@ document.getElementById('complete-sale').onclick=async()=>{
       <div class="mono" style="font-size:11px;color:#64748B">${esc(r.receipt_number)}</div>
       ${selectedPatient?`<p class="small" style="margin-top:8px">Patient: <b>${esc(selectedPatient.full_name)}</b></p>`:'<p class="small muted" style="margin-top:8px">Walk-in customer</p>'}
       <h2 style="font-size:25px;margin:8px 0">${PharmAPI.money(r.total_amount)}</h2>
+      <div class="cart-row"><span>Amount paid</span><b>${PharmAPI.money(r.amount_paid)}</b></div>
+      <div class="cart-row"><span>Balance due</span><b>${PharmAPI.money(r.balance_due)}</b></div>
       <p class="muted small">${r.created_at?new Date(r.created_at).toLocaleString():new Date().toLocaleString()}</p>
       ${(r.items||[]).map(x=>`<div class="cart-row"><span>${esc(x.drug_name)} · ${esc(x.quantity)}</span><b>${PharmAPI.money(x.subtotal)}</b></div>`).join('')}
       <div class="cart-row"><span>Payment method</span><b>${esc(document.getElementById('payment-method').value)}</b></div>`;
     PharmAPI.toast('Sale completed successfully','success');
     document.getElementById('receipt-modal').classList.add('open');
-    cart=[];renderCart();clearPatient();
+    cart=[];renderCart();clearPatient();amountPaidInput.value='';updatePaymentHint();
     await init();
   }catch(e){PharmAPI.toast(e.message||'Unable to complete sale','error')}
   finally{button.disabled=false;button.innerHTML='Complete sale <i data-lucide="arrow-right"></i>';if(window.lucide)lucide.createIcons();}
