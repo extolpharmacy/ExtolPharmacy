@@ -122,6 +122,31 @@ router.get('/summary', async (req, res, next) => {
   }
 });
 
+router.get('/advanced', async (req, res, next) => {
+  try {
+    const from = req.query.from || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10);
+    const to = req.query.to || new Date().toISOString().slice(0,10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to)
+      return res.status(400).json({ error: 'A valid date range is required' });
+    const p=[from,to];
+    const [daily,summary,cashiers,payments,top,profit,suppliers,orders,valuation,low,expiry,balances]=await Promise.all([
+      query(\`SELECT created_at::date AS date,SUM(total_amount)::NUMERIC(14,2) AS revenue FROM sales WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day' GROUP BY 1 ORDER BY 1\`,p),
+      query(\`SELECT COUNT(*)::INT AS transactions,COALESCE(SUM(total_amount),0)::NUMERIC(14,2) AS revenue FROM sales WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day'\`,p),
+      query(\`SELECT u.full_name AS cashier,COUNT(*)::INT AS transactions,SUM(s.total_amount)::NUMERIC(14,2) AS revenue FROM sales s JOIN users u ON u.id=s.cashier_id WHERE s.created_at >= $1::date AND s.created_at < $2::date+INTERVAL '1 day' GROUP BY u.id ORDER BY revenue DESC\`,p),
+      query(\`SELECT payment_method,COUNT(*)::INT AS transactions,SUM(total_amount)::NUMERIC(14,2) AS revenue FROM sales WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day' GROUP BY payment_method ORDER BY revenue DESC\`,p),
+      query(\`SELECT COALESCE(d.brand_name,d.generic_name) AS drug,d.sku,SUM(si.quantity_in_base_units)::BIGINT AS units_sold,SUM(si.subtotal)::NUMERIC(14,2) AS sales_value FROM sale_items si JOIN sales s ON s.id=si.sale_id JOIN drugs d ON d.id=si.drug_id WHERE s.created_at >= $1::date AND s.created_at < $2::date+INTERVAL '1 day' GROUP BY d.id ORDER BY units_sold DESC LIMIT 20\`,p),
+      query(\`SELECT COUNT(*)::INT AS lines,COUNT(cost_price_at_sale)::INT AS costed_lines,COALESCE(SUM(subtotal),0)::NUMERIC(14,2) AS sales_value,COALESCE(SUM(cost_price_at_sale*quantity_in_base_units),0)::NUMERIC(14,2) AS known_cost,COALESCE(SUM(subtotal-cost_price_at_sale*quantity_in_base_units),0)::NUMERIC(14,2) AS known_gross_profit FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.created_at >= $1::date AND s.created_at < $2::date+INTERVAL '1 day'\`,p),
+      query(\`SELECT sp.name AS supplier,COUNT(po.id)::INT AS purchase_orders,COALESCE(SUM(po.total_amount),0)::NUMERIC(14,2) AS spend FROM suppliers sp LEFT JOIN purchase_orders po ON po.supplier_id=sp.id AND po.status='received' AND po.created_at >= $1::date AND po.created_at < $2::date+INTERVAL '1 day' GROUP BY sp.id ORDER BY spend DESC\`,p),
+      query(\`SELECT po.po_number,sp.name AS supplier,po.status,po.total_amount,po.created_at FROM purchase_orders po JOIN suppliers sp ON sp.id=po.supplier_id WHERE po.created_at >= $1::date AND po.created_at < $2::date+INTERVAL '1 day' ORDER BY po.created_at DESC LIMIT 100\`,p),
+      query(\`SELECT COALESCE(SUM(b.quantity_remaining*b.cost_price),0)::NUMERIC(14,2) AS cost_value,COALESCE(SUM(b.quantity_remaining*d.unit_price),0)::NUMERIC(14,2) AS retail_value,COALESCE(SUM(b.quantity_remaining),0)::BIGINT AS units FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.expiry_date >= CURRENT_DATE AND b.quantity_remaining>0\`),
+      query(\`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,d.reorder_threshold,COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)::BIGINT AS available FROM drugs d LEFT JOIN drug_batches b ON b.drug_id=d.id GROUP BY d.id HAVING COALESCE(SUM(b.quantity_remaining) FILTER(WHERE b.expiry_date>=CURRENT_DATE),0)<=d.reorder_threshold ORDER BY available\`),
+      query(\`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,b.batch_number,b.expiry_date,b.quantity_remaining,CASE WHEN b.expiry_date<CURRENT_DATE THEN 'Expired' ELSE 'Expiring soon' END AS status FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.quantity_remaining>0 AND b.expiry_date<=CURRENT_DATE+INTERVAL '90 days' ORDER BY b.expiry_date\`),
+      query(\`SELECT p.full_name AS patient,p.phone,COUNT(s.id)::INT AS unpaid_sales,COALESCE(SUM(s.total_amount-COALESCE(pay.paid,0)),0)::NUMERIC(14,2) AS balance_due FROM patients p JOIN sales s ON s.patient_id=p.id LEFT JOIN LATERAL(SELECT SUM(amount) AS paid FROM sale_payments WHERE sale_id=s.id) pay ON TRUE GROUP BY p.id HAVING SUM(s.total_amount-COALESCE(pay.paid,0))>0.009 ORDER BY balance_due DESC\`)
+    ]);
+    res.json({range:{from,to},sales:{daily:daily.rows,summary:summary.rows[0],by_cashier:cashiers.rows,by_payment_method:payments.rows,top_drugs:top.rows},profit:profit.rows[0],procurement:{by_supplier:suppliers.rows,orders:orders.rows},inventory:{valuation:valuation.rows[0],low_stock:low.rows,expiry:expiry.rows},patient_balances:balances.rows});
+  } catch(e){next(e);}
+});
+
 router.get('/settings', async (req, res, next) => {
   try {
     const result = await query(`SELECT * FROM pharmacy_settings WHERE id = 1`);
