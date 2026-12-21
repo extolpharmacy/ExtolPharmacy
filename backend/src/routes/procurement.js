@@ -85,7 +85,7 @@ router.post('/:id/payments',allowRoles('pharmacist','technologist'),async(req,re
  try{
   const amount=Number(req.body?.amount),method=String(req.body?.payment_method||'').trim(),date=req.body?.payment_date||new Date().toISOString().slice(0,10);
   if(!Number.isFinite(amount)||amount<=0||!method)return res.status(400).json({error:'A positive payment amount and payment method are required.'});
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return res.status(400).json({error:'Enter a valid payment date.'});
+  if(!/^\d{4}-\\d{2}-\\d{2}$/.test(date))return res.status(400).json({error:'Enter a valid payment date.'});
   await client.query('BEGIN');
   const po=await client.query('SELECT id,total_amount FROM purchase_orders WHERE id=$1 FOR UPDATE',[req.params.id]);
   if(!po.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Purchase order not found.'})}
