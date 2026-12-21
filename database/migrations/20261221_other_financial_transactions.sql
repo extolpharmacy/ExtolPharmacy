@@ -24,9 +24,46 @@ CREATE TABLE IF NOT EXISTS other_financial_transactions (
   receipt_reference TEXT,
   notes TEXT,
   recorded_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+  updated_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+
+CREATE TABLE IF NOT EXISTS other_financial_transaction_audit (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transaction_id UUID NOT NULL REFERENCES other_financial_transactions(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+  action TEXT NOT NULL CHECK (action IN ('created','updated')),
+  old_values JSONB,
+  new_values JSONB NOT NULL,
+  changed_by UUID REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_other_financial_audit_transaction
+  ON other_financial_transaction_audit (transaction_id, changed_at DESC);
+
+CREATE OR REPLACE FUNCTION audit_other_financial_transaction()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO other_financial_transaction_audit
+      (transaction_id, action, new_values, changed_by)
+    VALUES (NEW.id, 'created', to_jsonb(NEW), NEW.recorded_by);
+    RETURN NEW;
+  ELSIF TG_OP = 'UPDATE' THEN
+    INSERT INTO other_financial_transaction_audit
+      (transaction_id, action, old_values, new_values, changed_by)
+    VALUES (NEW.id, 'updated', to_jsonb(OLD), to_jsonb(NEW), COALESCE(NEW.updated_by, NEW.recorded_by));
+    RETURN NEW;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_audit_other_financial_transaction ON other_financial_transactions;
+CREATE TRIGGER trg_audit_other_financial_transaction
+AFTER INSERT OR UPDATE ON other_financial_transactions
+FOR EACH ROW EXECUTE FUNCTION audit_other_financial_transaction();
 
 CREATE TABLE IF NOT EXISTS purchase_order_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
