@@ -92,7 +92,7 @@ router.get('/:id/payments', async (req,res,next)=>{try{
  const r=await query(`SELECT pp.*,u.full_name AS recorded_by_name FROM purchase_order_payments pp LEFT JOIN users u ON u.id=pp.recorded_by WHERE pp.po_id=$1 ORDER BY pp.payment_date DESC,pp.created_at DESC`,[req.params.id]);
  res.json({payments:r.rows});
 }catch(e){next(e)}});
-router.post('/:id/payments',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
+router.post('/:id/payments',allowRoles('pharmacist','technologist','accountant'),async(req,res,next)=>{
  const client=await pool.connect();
  try{
   const amount=Number(req.body?.amount),method=String(req.body?.payment_method||'').trim(),date=req.body?.payment_date||new Date().toISOString().slice(0,10);
