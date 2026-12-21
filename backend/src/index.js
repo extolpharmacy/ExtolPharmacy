@@ -6,7 +6,6 @@ const cors = require('cors');
 const authRoutes = require('./routes/auth');
 const inventoryRoutes = require('./routes/inventory');
 const salesRoutes = require('./routes/sales');
-const dispensaryRoutes = require('./routes/dispensary');
 const procurementRoutes = require('./routes/procurement');
 const customersRoutes = require('./routes/customers');
 const reportsRoutes = require('./routes/reports');
@@ -39,7 +38,6 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/sales', salesRoutes);
-app.use('/api/dispensary', dispensaryRoutes);
 app.use('/api/procurement', procurementRoutes);
 app.use('/api/customers', customersRoutes);
 app.use('/api/reports', reportsRoutes);
