@@ -359,6 +359,9 @@ router.post('/:id/refunds', async (req, res, next) => {
   if(!sr.rowCount) throw Object.assign(new Error('Sale not found.'),{status:404});
   const sale=sr.rows[0], owner=String(req.user?.email||'').toLowerCase()==='extolpharmacy@gmail.com';
   if(!owner&&sale.cashier_id!==req.user.id) throw Object.assign(new Error('Only the original cashier or ExtolPharmacy Super Administrator can process this return.'),{status:403});
+  const paid=await client.query('SELECT COALESCE(SUM(amount),0) AS amount FROM sale_payments WHERE sale_id=$1',[sale.id]);
+  const refunded=await client.query('SELECT COALESCE(SUM(amount),0) AS amount FROM sale_refunds WHERE sale_id=$1',[sale.id]);
+  const refundable=Number((Number(paid.rows[0].amount)-Number(refunded.rows[0].amount)).toFixed(2));
   const returned=[],seen=new Set(); let total=0;
   for(const entry of returned_items){
    const ir=await client.query('SELECT si.*,d.generic_name,d.brand_name,b.batch_number FROM sale_items si JOIN drugs d ON d.id=si.drug_id JOIN drug_batches b ON b.id=si.batch_id WHERE si.id=$1 AND si.sale_id=$2 FOR UPDATE OF si',[entry.sale_item_id,sale.id]);
@@ -370,6 +373,8 @@ router.post('/:id/refunds', async (req, res, next) => {
    total+=qty*Number(item.unit_price); returned.push({item,qty});
   }
   total=Number(total.toFixed(2));
+  if(total>refundable+0.001) throw Object.assign(new Error('Refund exceeds the amount actually collected and not previously refunded (₦'+refundable.toFixed(2)+').'),{status:409});
+  if(total<=0) throw Object.assign(new Error('Refund amount must be greater than zero.'),{status:400});
   for(const x of returned){
    await client.query('INSERT INTO sale_return_items (sale_id,original_sale_item_id,drug_id,batch_id,drug_name,batch_number,quantity_in_base_units,unit_price,reason,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
     [sale.id,x.item.id,x.item.drug_id,x.item.batch_id,x.item.brand_name||x.item.generic_name,x.item.batch_number,x.qty,x.item.unit_price,String(reason).trim(),req.user.id,req.user.full_name]);
