@@ -36,7 +36,7 @@ const passwordResetSubmitRateLimit = createRateLimiter({
 
 function getMailTransport() {
   const gmailUser = process.env.GMAIL_USER || 'extolpharmacy@gmail.com';
-  const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\\s/g, '');
+  const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
   if (!gmailAppPassword) throw new Error('GMAIL_APP_PASSWORD is not configured');
   return nodemailer.createTransport({
     service: 'gmail',
@@ -148,7 +148,7 @@ router.post('/forgot-password', passwordResetRateLimit, async (req, res) => {
       [user.id, tokenHash]
     );
 
-    const frontendUrl = (process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\\/$/, '');
+    const frontendUrl = (process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/$/, '');
     if (!frontendUrl || !/^https:\/\//i.test(frontendUrl)) {
       throw new Error('FRONTEND_URL must contain the public HTTPS frontend URL');
     }
