@@ -69,7 +69,7 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const {
@@ -131,7 +131,7 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
   }
 });
 
-router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.patch('/:id', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   try {
     const fields = [
       'sku', 'generic_name', 'brand_name', 'dosage_form', 'category',
@@ -192,7 +192,7 @@ router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, 
   }
 });
 
-router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.patch('/batches/:id', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { batch_number, expiry_date, cost_price } = req.body || {};
@@ -278,7 +278,7 @@ router.get('/batches/:id/adjustments', async (req,res,next)=>{
   } catch(error){next(error);}
 });
 
-router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { quantity, quantity_unit = 'unit', reason } = req.body || {};
