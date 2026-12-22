@@ -19,6 +19,10 @@
     accountant: ['/dashboard','/finance','/reports','/procurement']
   };
   const visibleRoutes = routes.filter(([url]) => (access[role] || []).includes(url));
+  if (!(access[role] || []).includes(path)) {
+    location.replace('/dashboard.html');
+    return;
+  }
   const title = routes.find(([url]) => url === path)?.[2] || 'Dashboard';
 
   const savedTheme = localStorage.getItem('extol-theme') || 'light';
