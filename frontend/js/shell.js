@@ -11,7 +11,8 @@
     ['/reports', 'ChartNoAxesCombined', 'Reports'],
     ['/settings', 'Settings', 'Settings']
   ];
-  const role = user?.role || 'cashier';
+  const isSuperAdmin = String(user?.email || '').toLowerCase() === 'extolpharmacy@gmail.com';
+  const role = isSuperAdmin ? 'administrator' : (user?.role || 'cashier');
   const access = {
     administrator: routes.map(r => r[0]),
     pharmacist: routes.filter(r => r[0] !== '/settings').map(r => r[0]),
