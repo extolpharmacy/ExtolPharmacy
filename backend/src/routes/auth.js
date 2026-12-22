@@ -1,6 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const { query } = require('../db');
 const { requireAuth, allowRoles } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/security');
@@ -19,6 +21,28 @@ const registrationRateLimit = createRateLimiter({
   max: 10,
   message: 'Too many registration attempts from this network. Please try again later.'
 });
+
+
+const passwordResetRateLimit = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many password reset requests. Please try again later.'
+});
+const passwordResetSubmitRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many password reset attempts. Please wait and try again.'
+});
+
+function getMailTransport() {
+  const gmailUser = process.env.GMAIL_USER || 'extolpharmacy@gmail.com';
+  const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\\s/g, '');
+  if (!gmailAppPassword) throw new Error('GMAIL_APP_PASSWORD is not configured');
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: gmailUser, pass: gmailAppPassword }
+  });
+}
 
 // The ExtolPharmacy owner account is the immutable root authority.
 const SUPER_ADMIN_EMAIL = 'extolpharmacy@gmail.com';
@@ -94,6 +118,90 @@ router.post('/register', registrationRateLimit, async (req, res, next) => {
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'An account with this email already exists' });
     return next(error);
+  }
+});
+
+
+router.post('/forgot-password', passwordResetRateLimit, async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email) return res.status(400).json({ error: 'Please enter your email address.' });
+
+    const userResult = await query(
+      "SELECT id, full_name, email FROM users WHERE lower(email) = $1 AND status = 'approved' LIMIT 1",
+      [email]
+    );
+
+    // Always return the same response so account existence cannot be discovered.
+    const responseMessage = 'If an approved account exists for that email, a password reset link will be sent shortly.';
+    if (!userResult.rowCount) return res.json({ message: responseMessage });
+
+    const user = userResult.rows[0];
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    await query(
+      'DELETE FROM password_reset_tokens WHERE user_id = $1 OR expires_at <= now()',
+      [user.id]
+    );
+    await query(
+      'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval \'30 minutes\')',
+      [user.id, tokenHash]
+    );
+
+    const frontendUrl = (process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\\/$/, '');
+    if (!frontendUrl || !/^https:\/\//i.test(frontendUrl)) {
+      throw new Error('FRONTEND_URL must contain the public HTTPS frontend URL');
+    }
+    const resetUrl = frontendUrl + '/reset-password.html?token=' + encodeURIComponent(token);
+    const transporter = getMailTransport();
+    await transporter.sendMail({
+      from: { name: 'ExtolPharmacy', address: process.env.GMAIL_USER || 'extolpharmacy@gmail.com' },
+      to: user.email,
+      subject: 'Reset your ExtolPharmacy password',
+      text: `Hello ${user.full_name},\\n\\nWe received a request to reset your ExtolPharmacy password. Use this link within 30 minutes:\\n${resetUrl}\\n\\nIf you did not request this, you can ignore this email. Your password will remain unchanged.\\n\\nExtolPharmacy`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0f172a"><h2 style="color:#0f766e">ExtolPharmacy</h2><p>Hello ${String(user.full_name).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))},</p><p>We received a request to reset your password. This link expires in <strong>30 minutes</strong>.</p><p><a href="${resetUrl}" style="display:inline-block;background:#0f766e;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, ignore this email. Your password will remain unchanged.</p><p>ExtolPharmacy</p></div>`
+    });
+
+    return res.json({ message: responseMessage });
+  } catch (error) {
+    console.error('Password reset email failed:', error.message);
+    return res.status(500).json({ error: 'We could not send the reset email right now. Please try again later or contact the administrator.' });
+  }
+});
+
+router.post('/reset-password', passwordResetSubmitRateLimit, async (req, res) => {
+  try {
+    const { token, password } = req.body || {};
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+    }
+    if (typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ error: 'Your new password must contain at least 8 characters.' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await query(
+      `WITH valid_token AS (
+         UPDATE password_reset_tokens
+            SET used_at = now()
+          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+          RETURNING user_id
+       )
+       UPDATE users
+          SET password_hash = $2
+        WHERE id = (SELECT user_id FROM valid_token)
+       RETURNING id`,
+      [tokenHash, passwordHash]
+    );
+    if (!result.rowCount) {
+      return res.status(400).json({ error: 'This password reset link is invalid, expired, or has already been used. Please request a new one.' });
+    }
+    await query('DELETE FROM password_reset_tokens WHERE user_id = $1', [result.rows[0].id]);
+    return res.json({ message: 'Your password has been changed successfully. You can now sign in.' });
+  } catch (error) {
+    console.error('Password reset failed:', error.message);
+    return res.status(500).json({ error: 'We could not reset your password. Please try again.' });
   }
 });
 
