@@ -122,7 +122,7 @@ router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => 
           `INSERT INTO sale_items
             (sale_id, drug_id, batch_id, quantity, quantity_unit, quantity_in_base_units, unit_price, subtotal, cost_price_at_sale)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-          [sale.id, drug.id, batch.id, allocated, baseUnits === allocated ? unit : 'unit', allocated, unitPrice, subtotal, Number(batch.cost_price)]
+          [sale.id, drug.id, batch.id, allocated, 'unit', allocated, unitPrice, subtotal, Number(batch.cost_price)]
         );
         if (allocated === baseUnits) {
           await client.query(
