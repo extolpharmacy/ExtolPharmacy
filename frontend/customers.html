@@ -174,7 +174,7 @@
         ${events.length?events.map(renderTimelineEvent).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
     }catch(e){ $('#drawer-content').innerHTML=`<div class="alert">${esc(e.message)}</div>`; }
   }
-  $('#add-patient').addEventListener('click',openModal);
+  $('#add-patient').addEventListener('click', () => openModal());
   document.querySelectorAll('[data-close="patient-modal"]').forEach(b=>b.addEventListener('click',closeModal));
   $('#patient-modal').addEventListener('click',e=>{if(e.target.id==='patient-modal')closeModal()});
   $('#patient-form').addEventListener('submit',async e=>{
