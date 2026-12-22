@@ -123,6 +123,9 @@ router.patch('/users/:id', requireAuth, allowRoles('administrator'), async (req,
     }
     const current = await query('SELECT id, role, status FROM users WHERE id=$1', [req.params.id]);
     if (!current.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
+    if (current.rows[0].role === 'administrator' && !isSuperAdmin(req.user)) {
+      return res.status(403).json({ error: 'Only the ExtolPharmacy super administrator can change another administrator account.' });
+    }
     if (current.rows[0].role === 'administrator' &&
         (role !== 'administrator' || status !== 'approved')) {
       const count = await query(
