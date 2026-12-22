@@ -25,12 +25,80 @@
  <section class="card"><div class="section-head"><span class="card-title">Inventory attention</span><a class="small" style="color:var(--teal)" href="/inventory.html">Review inventory →</a></div><div class="kpi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><div><div class="stat-label">Low-stock medicines</div><div class="kpi-value" id="low-stock-count">—</div></div><div><div class="stat-label">Batches nearing expiry</div><div class="kpi-value" id="expiry-count">—</div></div></div><p class="muted small" id="expired-note">Checking stock alerts…</p></section>
  <section class="card"><div class="section-head"><span class="card-title">Quick actions</span><span class="pill pill-green">Ready</span></div><div style="display:grid;gap:9px"><a class="btn btn-primary" href="/checkout.html"><i data-lucide="shopping-cart"></i> Start a checkout</a><a class="btn" href="/finance.html"><i data-lucide="wallet"></i> Record other income or expense</a><a class="btn" href="/inventory.html"><i data-lucide="package-plus"></i> Manage inventory</a><a class="btn" href="/procurement.html"><i data-lucide="truck"></i> Record procurement</a></div></section>
 </div>
-<section class="card" style="margin-top:16px"><div class="section-head"><span class="card-title">Recent sales</span><a class="small" href="/reports.html" style="color:var(--teal)">View reports →</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Receipt</th><th>Customer</th><th>Recorded by</th><th>Payment</th><th>Amount</th><th>Date</th></tr></thead><tbody id="recent-sales"><tr><td colspan="6" class="empty-state">Loading sales…</td></tr></tbody></table></div></section>
+<section class="card" style="margin-top:16px"><div class="section-head"><span class="card-title">Recent sales</span><a class="small" href="/reports.html" style="color:var(--teal)">View reports →</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Receipt</th><th>Customer</th><th>Recorded by</th><th>Payment</th><th>Amount</th><th>Date</th><th>Manage</th></tr></thead><tbody id="recent-sales"><tr><td colspan="7" class="empty-state">Loading sales…</td></tr></tbody></table></div></section>
+<div class="modal-backdrop" id="edit-sale-modal">
+ <div class="modal" style="width:min(900px,96vw);max-height:90vh;overflow:auto">
+  <div class="modal-head"><h3>Edit completed sale</h3><button class="icon-button" id="close-edit-sale" type="button" aria-label="Close">×</button></div>
+  <p class="muted small" id="edit-sale-receipt"></p>
+  <div class="alert small">Enter the quantity being returned in base units. Returned medicines go into quarantine and cannot be sold until a pharmacist inspects them. Quantities kept from the original sale remain on the revised receipt.</div>
+  <div class="form-group"><label class="field-label">Reason for editing / return *</label><input class="field" id="sale-edit-reason" required placeholder="e.g. Customer returned item for replacement"></div>
+  <h4 class="card-title" style="margin:16px 0 8px">Original items</h4>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Medicine</th><th>Sold (base units)</th><th>Return (base units)</th><th>Unit price</th></tr></thead><tbody id="edit-sale-items"></tbody></table></div>
+  <h4 class="card-title" style="margin:16px 0 8px">Replacement / additional items</h4>
+  <div id="replacement-items"></div>
+  <button type="button" class="btn" id="add-replacement-item">+ Add medicine</button>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px"><button class="btn" type="button" id="cancel-edit-sale">Cancel</button><button class="btn btn-primary" type="button" id="save-edit-sale">Save sale changes</button></div>
+ </div>
+</div>
 
 </div><script src="/js/shell.js"></script><script>
 const fmtDate=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'—';
+let recentSales=[], editSale=null, inventoryForEdit=[];
+const saleModal=document.getElementById('edit-sale-modal');
+const currentUser=JSON.parse(localStorage.getItem('extolpharmacy_user')||'{}');
+const isOwner=String(currentUser.email||'').toLowerCase()==='extolpharmacy@gmail.com';
 async function load(){try{const [r,s]=await Promise.all([PharmAPI.api('/api/reports/summary'),PharmAPI.api('/api/sales?limit=7')]);const x=r.summary;document.getElementById('today-revenue').textContent=PharmAPI.money(x.today.revenue);document.getElementById('today-count').textContent=x.today.transactions+' transactions today';document.getElementById('month-revenue').textContent=PharmAPI.money(x.this_month.revenue);document.getElementById('month-count').textContent=x.this_month.transactions+' transactions this month';document.getElementById('drug-count').textContent=x.inventory.drug_count;document.getElementById('stock-units').textContent=Number(x.inventory.total_base_units).toLocaleString()+' available base units';document.getElementById('stock-alerts').textContent=x.alerts.low_stock_drugs;document.getElementById('month-procurement').textContent=PharmAPI.money(x.procurement_this_month?.spend);document.getElementById('month-supplier-paid').textContent=PharmAPI.money(x.supplier_payments_this_month?.cash_paid);document.getElementById('month-other-income').textContent=PharmAPI.money(x.other_financials_this_month?.other_income);document.getElementById('month-other-expenses').textContent=PharmAPI.money(x.other_financials_this_month?.other_expenses);document.getElementById('month-gross-profit').textContent=PharmAPI.money(x.known_gross_profit_this_month?.known_gross_profit);document.getElementById('gross-profit-coverage').textContent=(x.known_gross_profit_this_month?.costed_lines||0)+' of '+(x.known_gross_profit_this_month?.lines||0)+' sale lines have saved cost prices';
 document.getElementById('low-stock-count').textContent=x.alerts.low_stock_drugs;document.getElementById('expiry-count').textContent=x.alerts.drugs_with_expiring_batches;document.getElementById('expired-note').textContent=Number(x.alerts.expired_base_units||0).toLocaleString()+' expired base units require attention.';
-document.getElementById('recent-sales').innerHTML=(s.sales||[]).length?s.sales.map(v=>`<tr><td class="mono">${v.receipt_number}</td><td>${v.patient_name||'Walk-in'}</td><td>${v.cashier_name||'Former staff account'}</td><td>${v.payment_method}</td><td>${PharmAPI.money(v.total_amount)}</td><td>${fmtDate(v.created_at)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No sales recorded yet.</td></tr>';lucide.createIcons();}catch(e){PharmAPI.toast(e.message,'error')}}
+recentSales=s.sales||[];
+document.getElementById('recent-sales').innerHTML=recentSales.length?recentSales.map(v=>{const allowed=isOwner||v.cashier_id===currentUser.id;return `<tr><td class="mono">${v.receipt_number}</td><td>${v.patient_name||'Walk-in'}</td><td>${v.cashier_name||'Former staff account'}</td><td>${v.payment_method}</td><td>${PharmAPI.money(v.total_amount)}</td><td>${fmtDate(v.created_at)}</td><td>${allowed?`<button class="btn" type="button" data-edit-sale="${v.id}">Edit sale</button>`: '<span class="muted small">—</span>'}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty-state">No sales recorded yet.</td></tr>';
+document.querySelectorAll('[data-edit-sale]').forEach(b=>b.onclick=()=>openSaleEditor(b.dataset.editSale));
+lucide.createIcons();}catch(e){PharmAPI.toast(e.message,'error')}}
+async function openSaleEditor(id){
+ editSale=recentSales.find(x=>x.id===id);if(!editSale)return;
+ try{if(!inventoryForEdit.length){const r=await PharmAPI.api('/api/inventory');inventoryForEdit=r.inventory||[];}
+ document.getElementById('edit-sale-receipt').textContent='Receipt '+editSale.receipt_number+' · Original cashier: '+(editSale.cashier_name||'Former staff account');
+ document.getElementById('sale-edit-reason').value='';
+ document.getElementById('edit-sale-items').innerHTML=(editSale.items||[]).map((it,i)=>`<tr data-original-line="${it.id}"><td>${it.drug_name||it.generic_name}<div class="muted small">${it.batch_number||'Batch unavailable'}</div></td><td>${Number(it.quantity_in_base_units)}</td><td><input class="field return-qty" type="number" min="0" max="${Number(it.quantity_in_base_units)}" step="1" value="0" style="width:110px" aria-label="Return quantity in base units"></td><td><input class="field original-price" type="number" min="0" step="0.01" value="${Number(it.unit_price)}" style="width:120px" aria-label="Unit price"></td></tr>`).join('');
+ document.getElementById('replacement-items').innerHTML='';
+ saleModal.classList.add('open');
+ }catch(e){PharmAPI.toast(e.message,'error')}
+}
+function addReplacementRow(){
+ const options=inventoryForEdit.map(d=>`<option value="${d.id}">${d.brand_name||d.generic_name} · ${Number(d.available_base_units)} available units</option>`).join('');
+ const row=document.createElement('div');row.className='cart-row replacement-row';row.style.cssText='display:grid;grid-template-columns:minmax(160px,1fr) 90px 100px 110px auto;gap:8px;align-items:center';
+ row.innerHTML=`<select class="field replacement-drug"><option value="">Choose medicine</option>${options}</select><input class="field replacement-qty" type="number" min="1" step="1" value="1" aria-label="Quantity"><select class="field replacement-unit"><option value="unit">Unit</option><option value="sachet">Sachet</option><option value="pack">Pack</option></select><input class="field replacement-price" type="number" min="0" step="0.01" placeholder="Unit price"><button type="button" class="btn remove-replacement">×</button>`;
+ row.querySelector('.replacement-drug').onchange=e=>{const d=inventoryForEdit.find(x=>x.id===e.target.value);row.querySelector('.replacement-price').value=d?Number(d.unit_price):''};
+ row.querySelector('.remove-replacement').onclick=()=>row.remove();
+ document.getElementById('replacement-items').appendChild(row);
+}
+document.getElementById('add-replacement-item').onclick=addReplacementRow;
+function closeSaleEditor(){saleModal.classList.remove('open');editSale=null}
+document.getElementById('close-edit-sale').onclick=closeSaleEditor;
+document.getElementById('cancel-edit-sale').onclick=closeSaleEditor;
+saleModal.addEventListener('click',e=>{if(e.target===saleModal)closeSaleEditor()});
+document.getElementById('save-edit-sale').onclick=async()=>{
+ if(!editSale)return;
+ const reason=document.getElementById('sale-edit-reason').value.trim();
+ if(!reason)return PharmAPI.toast('Enter a reason for editing this sale.','error');
+ const returned_items=[], items=[];
+ for(const row of document.querySelectorAll('[data-original-line]')){
+  const original=(editSale.items||[]).find(x=>String(x.id)===row.dataset.originalLine);
+  const qty=Number(row.querySelector('.return-qty').value);
+  if(!Number.isSafeInteger(qty)||qty<0||qty>Number(original.quantity_in_base_units))return PharmAPI.toast('Check the returned quantity; it must be between zero and the sold quantity.','error');
+  if(qty>0)returned_items.push({sale_item_id:original.id,quantity_in_base_units:qty,reason});
+  const keep=Number(original.quantity_in_base_units)-qty;
+  if(keep>0)items.push({drug_id:original.drug_id,quantity:keep,quantity_unit:'unit',unit_price:Number(row.querySelector('.original-price').value)});
+ }
+ for(const row of document.querySelectorAll('.replacement-row')){
+  const drug_id=row.querySelector('.replacement-drug').value, quantity=Number(row.querySelector('.replacement-qty').value), quantity_unit=row.querySelector('.replacement-unit').value, unit_price=Number(row.querySelector('.replacement-price').value);
+  if(!drug_id||!Number.isSafeInteger(quantity)||quantity<1||!Number.isFinite(unit_price)||unit_price<0)return PharmAPI.toast('Complete every replacement medicine, quantity and price.','error');
+  items.push({drug_id,quantity,quantity_unit,unit_price});
+ }
+ if(!items.length)return PharmAPI.toast('A revised sale must contain at least one item.','error');
+ const button=document.getElementById('save-edit-sale');button.disabled=true;button.textContent='Saving…';
+ try{await PharmAPI.api('/api/sales/'+encodeURIComponent(editSale.id),{method:'PATCH',body:{items,returned_items,reason}});PharmAPI.toast('Sale updated. Returned items are held for inspection.','success');closeSaleEditor();await load();}
+ catch(e){PharmAPI.toast(e.message,'error')}
+ finally{button.disabled=false;button.textContent='Save sale changes'}
+};
 load();
 </script></body></html>
