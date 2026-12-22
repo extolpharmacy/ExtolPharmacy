@@ -62,7 +62,10 @@ router.get('/', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, r
 router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { patient_id = null, payment_method, amount_paid, items } = req.body || {};
+    const body = req.body || {};
+    const rawPatientId = body.patient_id;
+    const patient_id = rawPatientId && rawPatientId !== 'undefined' && rawPatientId !== 'null' ? rawPatientId : null;
+    const { payment_method, amount_paid, items } = body;
     if (!payment_method || typeof payment_method !== 'string' || !Array.isArray(items) || !items.length) {
       return res.status(400).json({ error: 'payment_method and a non-empty items array are required' });
     }
