@@ -110,7 +110,7 @@ router.get('/users', requireAuth, allowRoles('administrator'), async (req, res, 
 router.patch('/users/:id', requireAuth, allowRoles('administrator'), async (req, res, next) => {
   try {
     const { role, status } = req.body || {};
-    const validRoles = ['administrator', 'pharmacist', 'technologist', 'cashier', 'accountant'];
+    const validRoles = ['administrator', 'pharmacist', 'cashier', 'accountant'];
     const validStatuses = ['pending', 'approved', 'rejected', 'suspended'];
     if (!validRoles.includes(role) || !validStatuses.includes(status)) {
       return res.status(400).json({ error: 'A valid role and account status are required.' });
