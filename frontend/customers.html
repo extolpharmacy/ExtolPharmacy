@@ -140,9 +140,9 @@
       <td>${esc(p.phone||'—')}</td><td>${p.date_of_birth?esc(new Date(p.date_of_birth).toLocaleDateString()):'—'}</td>
       <td>${p.allergies?`<span class="pill pill-amber">${esc(p.allergies)}</span>`:'<span class="muted">None recorded</span>'}</td>
       <td>${esc(p.chronic_conditions||'—')}</td><td><span class="pill ${Number(p.outstanding_balance)>0?'pill-amber':'pill-green'}">${money(p.outstanding_balance||0)}</span></td><td><div class="flex flex-wrap gap-2">
-        <button class="btn" data-timeline-index="${i}">Timeline</button>
-        <button class="btn" data-edit-index="${i}" aria-label="Edit ${esc(p.full_name)}">Edit</button>
-        <button class="btn" data-delete-index="${i}" aria-label="Delete ${esc(p.full_name)}">Delete</button>
+        <button class="btn" data-timeline-index="${patients.indexOf(p)}">Timeline</button>
+        <button class="btn" data-edit-index="${patients.indexOf(p)}" aria-label="Edit ${esc(p.full_name)}">Edit</button>
+        <button class="btn" data-delete-index="${patients.indexOf(p)}" aria-label="Delete ${esc(p.full_name)}">Delete</button>
       </div></td>
     </tr>`).join('') : '<tr><td colspan="6" class="empty-state">No matching patients found.</td></tr>';
     window.lucide?.createIcons();
