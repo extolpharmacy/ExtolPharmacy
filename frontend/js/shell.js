@@ -14,8 +14,7 @@
   const role = user?.role || 'cashier';
   const access = {
     administrator: routes.map(r => r[0]),
-    pharmacist: routes.map(r => r[0]),
-    technologist: ['/dashboard','/inventory','/procurement','/customers'],
+    pharmacist: routes.filter(r => r[0] !== '/settings').map(r => r[0]),
     cashier: ['/dashboard','/checkout','/customers','/inventory'],
     accountant: ['/dashboard','/finance','/reports','/procurement']
   };
