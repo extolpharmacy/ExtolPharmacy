@@ -3,18 +3,63 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"><script src="https://cdn.tailwindcss.com"></script><script src="https://unpkg.com/lucide@latest"></script><link rel="stylesheet" href="/css/styles.css">
 <style>
 .report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.report-card{min-width:0}.bar-chart{height:250px;display:flex;align-items:end;gap:7px;padding:18px 4px 25px;border-bottom:1px solid var(--line);overflow-x:auto}.bar-group{flex:1;min-width:22px;display:flex;align-items:end;justify-content:center;gap:3px;height:100%;position:relative}.bar{width:min(17px,45%);min-height:2px;border-radius:4px 4px 0 0;background:#0F766E;transition:height .25s ease}.bar.spend{background:#CBD5E1}.bar-label{position:absolute;bottom:-22px;font-size:9px;color:#94A3B8;white-space:nowrap}.legend{display:flex;gap:14px;font-size:10px;color:var(--muted)}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}.report-table{width:100%;border-collapse:collapse;font-size:12px}.report-table th,.report-table td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.report-table th{color:var(--muted);font-weight:600;background:#F8FAFC}.report-table td:last-child,.report-table th:last-child{text-align:right}.table-scroll{overflow-x:auto}.section-title{font-weight:700;font-size:14px}.report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media(max-width:850px){.report-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.report-grid{grid-template-columns:1fr}}@media(max-width:480px){.report-kpis{grid-template-columns:1fr 1fr;gap:8px}.bar-chart{gap:4px}}
+
+.financial-overview{padding:20px}.financial-headline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}.financial-metric{background:var(--surface,#F8FAFC);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.financial-metric span,.financial-metric small{display:block;color:var(--muted);font-size:11px}.financial-metric strong{display:block;font-size:clamp(17px,2vw,23px);letter-spacing:-.04em;margin:7px 0;overflow-wrap:anywhere}.financial-metric small{font-size:10px}.financial-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.financial-detail{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.financial-detail h4{font-size:12px;font-weight:700;display:flex;align-items:center;gap:7px;margin:0 0 12px}.financial-detail h4 svg{width:15px;height:15px;color:var(--muted)}.financial-detail>div{display:flex;justify-content:space-between;gap:12px;font-size:11px;padding:7px 0;border-bottom:1px solid var(--line)}.financial-detail>div span{color:var(--muted)}.financial-detail>div b{text-align:right;font-variant-numeric:tabular-nums}.financial-detail .detail-total{font-weight:700;border-bottom:0;padding-top:10px}.financial-detail .detail-total span{color:var(--ink)}.financial-footnote{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}.financial-footnote b{color:var(--ink)}@media(max-width:900px){.financial-headline{grid-template-columns:repeat(2,minmax(0,1fr))}.financial-details{grid-template-columns:1fr}}@media(max-width:480px){.financial-overview{padding:14px}.financial-headline{gap:7px}.financial-metric{padding:10px}.financial-metric strong{font-size:17px}}
+:root[data-theme="dark"] .financial-metric{background:#172438}:root[data-theme="dark"] .financial-detail{background:transparent}
+
+:root[data-theme="dark"] .report-table th{background:#172438;color:#A7B6CA}:root[data-theme="dark"] .report-table td{color:#D6E0ED}:root[data-theme="dark"] .bar.spend{background:#52647C}
+@media print{.sidebar,.topbar,.toolbar,.page-heading button,#export,#print-report{display:none!important}.main-area{margin:0!important}.page-content{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none!important}.table-scroll{overflow:visible!important}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px}.bar-chart{height:180px}}
 </style></head><body>
 <div id="page-content">
-<div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div>
-<div class="toolbar"><label class="small muted">From <input class="field" id="from" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><label class="small muted">To <input class="field" id="to" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><button class="btn btn-primary" id="apply">Apply filters</button><span class="muted small" id="range-note"></span></div>
+<div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><div class="flex gap-2"><button class="btn" id="print-report"><i data-lucide="printer"></i>Print / Save PDF</button><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div></div>
+<div class="toolbar"><label class="small muted">From <input class="field" id="from" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><label class="small muted">To <input class="field" id="to" type="date" style="width:auto;display:inline-block;margin-left:5px"></label><label class="small muted">Cashier <select class="field" id="cashier-filter" style="width:auto;display:inline-block;margin-left:5px"><option value="">All staff</option></select></label><label class="small muted">Payment <select class="field" id="payment-filter" style="width:auto;display:inline-block;margin-left:5px"><option value="">All methods</option></select></label><button class="btn btn-primary" id="apply">Apply filters</button><span class="muted small" id="range-note"></span></div>
+<p class="muted text-xs mt-2">The date range applies to the full report. Cashier and payment filters narrow sales-related figures; procurement, expenses, stock and current patient balances remain independently reported for the selected dates or current stock position.</p>
 <div class="report-kpis">
 <div class="card kpi"><div class="kpi-top">Revenue <span class="kpi-icon"><i data-lucide="wallet"></i></span></div><div class="kpi-value" id="revenue">—</div><div class="kpi-note">Sales in selected period</div></div>
 <div class="card kpi"><div class="kpi-top">Procurement spend <span class="kpi-icon"><i data-lucide="truck"></i></span></div><div class="kpi-value" id="spend">—</div><div class="kpi-note">Received purchase orders</div></div>
 <div class="card kpi"><div class="kpi-top">Transactions <span class="kpi-icon"><i data-lucide="receipt"></i></span></div><div class="kpi-value" id="transactions">—</div><div class="kpi-note">Recorded sales</div></div>
 <div class="card kpi"><div class="kpi-top">Units sold <span class="kpi-icon"><i data-lucide="package"></i></span></div><div class="kpi-value" id="units">—</div><div class="kpi-note">Base units across sale lines</div></div>
 </div>
+<section class="card mt-4 financial-overview">
+ <div class="section-head"><div><div class="card-title">Financial overview</div><div class="muted small mt-1">A clear view of income, spending, profitability and cash movement for the selected dates.</div></div></div>
+ <div class="financial-headline">
+  <div class="financial-metric"><span>Total business income</span><strong id="total-income">—</strong><small>Sales + other income</small></div>
+  <div class="financial-metric"><span>Total expenditure recorded</span><strong id="total-expenditure">—</strong><small>Received procurement + other expenses</small></div>
+  <div class="financial-metric"><span>Estimated operating profit</span><strong id="operating-result">—</strong><small id="operating-result-note">Based on verified sale costs</small></div>
+  <div class="financial-metric"><span>Net cash movement</span><strong id="net-cash">—</strong><small>Cash received less cash paid</small></div>
+ </div>
+ <div class="financial-details">
+  <div class="financial-detail">
+   <h4><i data-lucide="trending-up"></i> Income</h4>
+   <div><span>Drug sales revenue</span><b id="financial-sales">—</b></div>
+   <div><span>Other income</span><b id="other-income">—</b></div>
+   <div class="detail-total"><span>Total income</span><b id="detail-total-income">—</b></div>
+  </div>
+  <div class="financial-detail">
+   <h4><i data-lucide="receipt"></i> Expenditure recorded</h4>
+   <div><span>Drug procurement received</span><b id="financial-procurement">—</b></div>
+   <div><span>Other operating expenses</span><b id="operating-expenses">—</b></div>
+   <div><span>Capital expenditure</span><b id="capital-expenditure">—</b></div><div><span>Other / unclassified expenses</span><b id="unclassified-expenses">—</b></div>
+   <div class="detail-total"><span>Total expenditure</span><b id="detail-total-expenditure">—</b></div>
+  </div>
+  <div class="financial-detail">
+   <h4><i data-lucide="wallet"></i> Cash flow</h4>
+   <div><span>Sales cash received</span><b id="sales-cash">—</b></div>
+   <div><span>Other income collected</span><b id="income-cash">—</b></div>
+   <div><span>Supplier payments</span><b id="procurement-cash">—</b></div>
+   <div><span>Other expenses paid</span><b id="expense-cash">—</b></div>
+   <div class="detail-total"><span>Total cash received</span><b id="total-cash-received">—</b></div>
+   <div class="detail-total"><span>Total cash paid</span><b id="total-cash-paid">—</b></div>
+  </div>
+ </div>
+ <div class="financial-footnote">
+  <span>Tax recorded on other income: <b id="other-income-tax">—</b></span>
+  <span>Tax recorded on other expenses: <b id="other-expense-tax">—</b></span>
+ </div>
+ <p class="muted text-xs mt-3" id="financial-note">Procurement received is the value of stock delivered, not necessarily cash paid. It is not deducted directly from profit; the cost of medicines is recognised as they are sold. Supplier payments are shown separately.</p>
+</section>
 <div class="report-grid">
-<div class="card report-card"><div class="section-head"><div><div class="card-title">Revenue vs. procurement spend</div><div class="muted small mt-1">Cumulative totals rise as activity is recorded</div></div><div class="legend"><span><i style="background:#0F766E"></i>Revenue</span><span><i style="background:#CBD5E1"></i>Spend</span></div></div><div id="chart" class="bar-chart"><div class="empty-state">Loading report data…</div></div><p class="muted text-xs mt-3">Each bar shows the running total from the start of the selected date range.</p></div>
+<div class="card report-card"><div class="section-head"><div><div class="card-title">Revenue vs. supplier payments</div><div class="muted small mt-1">Cumulative revenue and actual supplier payments by date</div></div><div class="legend"><span><i style="background:#0F766E"></i>Revenue</span><span><i style="background:#CBD5E1"></i >Payments</span></div></div><div id="chart" class="bar-chart"><div class="empty-state">Loading report data…</div></div><p class="muted text-xs mt-3">Each bar shows the running total from the start of the selected date range.</p></div>
 <div class="card report-card"><div class="section-head"><div class="card-title">Gross profit</div><i data-lucide="chart-no-axes-combined" class="muted"></i></div><div class="kpi-value" id="profit">—</div><p class="muted text-xs mt-2" id="profit-note">Calculated from the batch cost recorded when each item was sold.</p><div class="divider my-3"></div><div class="flex justify-between text-sm"><span class="muted">Sales value with known cost</span><b id="profit-sales">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Cost of goods sold</span><b id="profit-cost">—</b></div></div>
 </div>
 <div class="report-grid">
@@ -27,6 +72,7 @@
 <div class="card report-card"><div class="section-head"><div class="card-title">Low-stock medicines</div></div><div class="table-scroll" id="low-table"></div></div>
 <div class="card report-card"><div class="section-head"><div class="card-title">Expired / soon-to-expire batches</div></div><div class="table-scroll" id="expiry-table"></div></div>
 </div>
+<div class="card mt-4"><div class="section-head"><div><div class="card-title">Supplier payment history</div><div class="muted small mt-1">Cash paid to suppliers during the selected period</div></div></div><div class="table-scroll" id="supplier-payments-table"></div></div>
 <div class="card mt-4"><div class="section-head"><div><div class="card-title">Purchase-order history</div><div class="muted small mt-1">Orders created in the selected date range</div></div></div><div class="table-scroll" id="orders-table"></div></div>
 <p class="muted text-xs mt-4">Historical sales created before batch-cost snapshots were introduced are excluded from gross-profit cost calculations because their original cost at sale time cannot be verified. Current inventory valuation uses remaining stock multiplied by each batch's current recorded cost.</p>
 </div>
@@ -57,6 +103,7 @@
   $('#range-note').textContent=(sales.summary?.transactions||0)+' sales';
   $('#profit').textContent=money(p.known_gross_profit);$('#profit-sales').textContent=money(p.sales_value);$('#profit-cost').textContent=money(p.known_cost);
   $('#profit-note').textContent=(p.costed_lines||0)+' of '+(p.lines||0)+' sale lines have a verifiable batch cost snapshot. Profit shown covers only those costed lines.';
+  const f=d.financial_summary||{};$('#other-income').textContent=money(f.other_income);$('#total-income').textContent=money(f.total_income);$('#detail-total-income').textContent=money(f.total_income);$('#total-expenditure').textContent=money(f.total_expenditure_recorded);$('#detail-total-expenditure').textContent=money(f.total_expenditure_recorded);$('#operating-result').textContent=f.estimated_operating_result===null?'Unavailable':money(f.estimated_operating_result);$('#operating-result-note').textContent=f.estimated_operating_result===null?'Some sale costs are not verified':'Known gross profit less operating expenses';$('#operating-expenses').textContent=money(f.operating_expenses);$('#capital-expenditure').textContent=money(f.capital_expenditure);$('#unclassified-expenses').textContent=money(f.unclassified_other_expenses);$('#financial-procurement').textContent=money(f.drug_procurement);$('#procurement-cash').textContent=money(f.procurement_cash_paid);$('#other-income-tax').textContent=money(f.other_income_tax_recorded);$('#other-expense-tax').textContent=money(f.other_expense_tax_recorded);$('#financial-sales').textContent=money(f.sales_revenue);$('#sales-cash').textContent=money(f.sales_cash_received);$('#income-cash').textContent=money(f.other_income_cash_received);$('#expense-cash').textContent=money(f.other_expense_cash_paid);$('#total-cash-received').textContent=money(f.total_cash_received);$('#total-cash-paid').textContent=money(f.total_cash_paid);$('#net-cash').textContent=money(f.tracked_net_cash_movement);$('#financial-note').textContent=f.estimated_operating_result===null?'Operating profit is unavailable because some sale lines have no verified cost snapshot. The gross-profit figure covers only costed lines. Tax figures are manually recorded, not a tax assessment.':'Operating profit = known gross profit + other income − operating expenses. Capital expenditure is shown separately. Tax figures are manually recorded, not a tax assessment.';
   $('#stock-cost').textContent=money(inv.valuation?.cost_value);$('#stock-retail').textContent=money(inv.valuation?.retail_value);$('#stock-units').textContent=num(inv.valuation?.units);
   renderChart(sales.daily||[],proc.daily||[],$('#from').value,$('#to').value);
   table('#cashier-table',['Cashier','Transactions','Revenue'],(sales.by_cashier||[]).map(x=>'<tr><td>'+esc(x.cashier)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'));
@@ -66,20 +113,28 @@
   table('#balance-table',['Patient','Phone','Unpaid sales','Balance'],(d.patient_balances||[]).map(x=>'<tr><td>'+esc(x.patient)+'</td><td>'+esc(x.phone||'—')+'</td><td>'+num(x.unpaid_sales)+'</td><td>'+money(x.balance_due)+'</td></tr>'));
   table('#low-table',['Medicine','SKU','Available','Reorder at'],(inv.low_stock||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.sku)+'</td><td>'+num(x.available)+'</td><td>'+num(x.reorder_threshold)+'</td></tr>'));
   table('#expiry-table',['Medicine','Batch','Expiry','Qty','Status'],(inv.expiry||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.batch_number)+'</td><td>'+dateFmt(x.expiry_date)+'</td><td>'+num(x.quantity_remaining)+'</td><td>'+esc(x.status)+'</td></tr>'));
+  table('#supplier-payments-table',['Date','PO number','Supplier','Amount','Method','Reference','Recorded by'],(proc.payments||[]).map(x=>'<tr><td>'+dateFmt(x.payment_date)+'</td><td>'+esc(x.po_number)+'</td><td>'+esc(x.supplier)+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.payment_method)+'</td><td>'+esc(x.reference_number||'—')+'</td><td>'+esc(x.recorded_by||'—')+'</td></tr>'));
   table('#orders-table',['PO number','Supplier','Status','Total','Date'],(proc.orders||[]).map(x=>'<tr><td>'+esc(x.po_number)+'</td><td>'+esc(x.supplier)+'</td><td>'+esc(x.status)+'</td><td>'+money(x.total_amount)+'</td><td>'+dateFmt(x.created_at)+'</td></tr>'));
+ }
+ function populateFilters(filters){
+  const cashier=$('#cashier-filter'),payment=$('#payment-filter');
+  const selectedCashier=filters.selected?.cashier_id??cashier.value,selectedPayment=filters.selected?.payment_method??payment.value;
+  cashier.innerHTML='<option value="">All staff</option>'+(filters.cashiers||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.full_name)+'</option>').join('');
+  payment.innerHTML='<option value="">All methods</option>'+(filters.payment_methods||[]).map(x=>'<option value="'+esc(x.payment_method)+'">'+esc(x.payment_method)+'</option>').join('');
+  cashier.value=selectedCashier||'';payment.value=selectedPayment||'';
  }
  async function load(){
   if($('#from').value>$('#to').value){PharmAPI.toast('The start date must be before the end date.','error');return}
   $('#apply').disabled=true;
-  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value);const d=await PharmAPI.api('/api/reports/advanced'+q);render(d)}
+  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value)+'&cashier_id='+encodeURIComponent($('#cashier-filter').value)+'&payment_method='+encodeURIComponent($('#payment-filter').value);const d=await PharmAPI.api('/api/reports/advanced'+q);populateFilters(d.filters||{});render(d)}
   catch(e){PharmAPI.toast(e.message,'error')}
   finally{$('#apply').disabled=false}
  }
  function csv(){
   if(!report)return;
-  const lines=[['ExtolPharmacy Advanced Report'],['From',$('#from').value],['To',$('#to').value],[],['Sales summary','Transactions','Revenue'],['',report.sales.summary.transactions,report.sales.summary.revenue],[],['Cashier','Transactions','Revenue'],...(report.sales.by_cashier||[]).map(x=>[x.cashier,x.transactions,x.revenue]),[],['Payment method','Transactions','Revenue'],...(report.sales.by_payment_method||[]).map(x=>[x.payment_method,x.transactions,x.revenue]),[],['Medicine','SKU','Units sold','Sales value'],...(report.sales.top_drugs||[]).map(x=>[x.drug,x.sku,x.units_sold,x.sales_value]),[],['Supplier','Orders','Spend'],...(report.procurement.by_supplier||[]).map(x=>[x.supplier,x.purchase_orders,x.spend]),[],['Patient','Phone','Unpaid sales','Balance'],...(report.patient_balances||[]).map(x=>[x.patient,x.phone,x.unpaid_sales,x.balance_due])];
+  const lines=[['ExtolPharmacy Consolidated Financial Report'],['From',$('#from').value],['To',$('#to').value],['Cashier',$('#cashier-filter').selectedOptions[0]?.textContent||'All staff'],['Payment method',$('#payment-filter').selectedOptions[0]?.textContent||'All methods'],[],['Financial summary','Amount'],...Object.entries(report.financial_summary||{}).filter(([k,v])=>typeof v==='number'||v===null).map(([k,v])=>[k,v===null?'Not available':v]),[],['Sales summary','Transactions','Revenue'],['',report.sales.summary.transactions,report.sales.summary.revenue],[],['Cashier','Transactions','Revenue'],...(report.sales.by_cashier||[]).map(x=>[x.cashier,x.transactions,x.revenue]),[],['Payment method','Transactions','Revenue'],...(report.sales.by_payment_method||[]).map(x=>[x.payment_method,x.transactions,x.revenue]),[],['Medicine','SKU','Units sold','Sales value'],...(report.sales.top_drugs||[]).map(x=>[x.drug,x.sku,x.units_sold,x.sales_value]),[],['Supplier','Orders','Spend'],...(report.procurement.by_supplier||[]).map(x=>[x.supplier,x.purchase_orders,x.spend]),[],['Supplier payment date','PO number','Supplier','Amount','Method','Reference','Recorded by'],...(report.procurement.payments||[]).map(x=>[x.payment_date,x.po_number,x.supplier,x.amount,x.payment_method,x.reference_number,x.recorded_by]),[],['Patient','Phone','Unpaid sales','Balance'],...(report.patient_balances||[]).map(x=>[x.patient,x.phone,x.unpaid_sales,x.balance_due])];
   const blob=new Blob([lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='extolpharmacy-advanced-report-'+$('#from').value+'-to-'+$('#to').value+'.csv';a.click();URL.revokeObjectURL(a.href);
  }
- $('#apply').onclick=load;$('#export').onclick=csv;load();
+ $('#apply').onclick=load;$('#export').onclick=csv;$('#print-report').onclick=()=>window.print();load();
 })();
 </script></body></html>

@@ -4,3 +4,22 @@
 @media(max-width:1050px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.content-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.sidebar{transform:translateX(-100%);transition:transform .2s}.sidebar.open{transform:translateX(0);box-shadow:10px 0 30px #0F172A22}.main-area{margin-left:0}.topbar{height:70px;padding:0 16px}.mobile-menu{display:block}.topbar-right .live-indicator{display:none}.staff-badge{padding-left:10px}.page-content{padding:20px 15px}.kpi-grid{gap:9px}.kpi{padding:13px}.kpi-value{font-size:20px}.page-heading{align-items:flex-start;flex-direction:column}.form-grid{grid-template-columns:1fr}.form-group.full{grid-column:auto}}
 
+
+/* Persistent dark theme */
+:root[data-theme="dark"]{color-scheme:dark;--canvas:#0B1220;--card:#111C2E;--line:#263449;--ink:#E5EDF7;--muted:#9AAAC0;--teal-soft:#123D3A}
+:root[data-theme="dark"] body{background:var(--canvas);color:var(--ink)}
+:root[data-theme="dark"] .sidebar,:root[data-theme="dark"] .topbar,:root[data-theme="dark"] .card,:root[data-theme="dark"] .modal{background:var(--card);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .nav-link{color:#A7B6CA}:root[data-theme="dark"] .nav-link:hover{background:#1B2A40;color:#F8FAFC}:root[data-theme="dark"] .nav-link.active{background:#123D3A;color:#99F6E4}
+:root[data-theme="dark"] .support-card{background:#102C2B;border-color:#1B514C;color:#99F6E4}:root[data-theme="dark"] .support-card small{color:#A7B6CA}
+:root[data-theme="dark"] .btn,:root[data-theme="dark"] .field,:root[data-theme="dark"] .filter-pill{background:#172438;color:var(--ink);border-color:#34445B}
+:root[data-theme="dark"] .btn-primary{background:var(--teal);border-color:var(--teal);color:white}:root[data-theme="dark"] .filter-pill.active{background:#123D3A;color:#99F6E4;border-color:#1B514C}
+:root[data-theme="dark"] .data-table td{border-color:#263449}:root[data-theme="dark"] .data-table th{border-color:#34445B;color:#9AAAC0}
+:root[data-theme="dark"] .staff-badge{border-color:var(--line)}:root[data-theme="dark"] .avatar,:root[data-theme="dark"] .kpi-icon{background:#123D3A;color:#99F6E4}
+:root[data-theme="dark"] .pill-slate{background:#263449;color:#CBD5E1}:root[data-theme="dark"] .pill-green{background:#123D2A;color:#86EFAC}:root[data-theme="dark"] .pill-amber{background:#422F12;color:#FCD34D}:root[data-theme="dark"] .pill-red{background:#451A1A;color:#FCA5A5}
+:root[data-theme="dark"] .modal-backdrop{background:#020617B8}:root[data-theme="dark"] .icon-button{color:#A7B6CA}:root[data-theme="dark"] .icon-button:hover{background:#263449}
+:root[data-theme="dark"] .data-table td{color:#D6E0ED}:root[data-theme="dark"] .field-label{color:#B7C5D8}
+.theme-toggle{font-size:18px;border:1px solid var(--line);width:36px;height:36px;display:grid;place-items:center}
+
+:root[data-theme="dark"] .drug-results,:root[data-theme="dark"] .po-line,:root[data-theme="dark"] .po-detail{background:var(--card);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .drug-option:hover{background:#263449}:root[data-theme="dark"] .po-detail-table th{color:#A7B6CA}:root[data-theme="dark"] .po-detail-table td{border-color:var(--line)}
+:root[data-theme="dark"] .price-warning{background:#3B2813;border-color:#8A4B18;color:#FED7AA}:root[data-theme="dark"] .alert{background:#3B2813;border-color:#8A4B18;color:#FED7AA}

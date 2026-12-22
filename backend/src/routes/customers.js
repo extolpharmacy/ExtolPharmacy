@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, allowRoles } = require('../middleware/auth');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -97,7 +97,7 @@ router.get('/:id/timeline', async (req, res, next) => {
   }
 });
 
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   try {
     const { full_name, phone = null, date_of_birth = null, allergies = null, chronic_conditions = null } = req.body || {};
     if (!full_name || typeof full_name !== 'string' || !full_name.trim()) {
@@ -121,7 +121,7 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', allowRoles('pharmacist'), async (req, res, next) => {
   try {
     const patient = await query(
       `SELECT id, full_name FROM patients WHERE id = $1`,
@@ -149,7 +149,7 @@ router.delete('/:id', async (req, res, next) => {
   }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => {
   try {
     const {
       full_name,
@@ -163,11 +163,13 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'full_name is required' });
     }
 
+    // Generate the UUID explicitly so older databases without the column default
+    // can still create patients. Never accept an id from browser form data.
     const result = await query(
-      `INSERT INTO patients (full_name, phone, date_of_birth, allergies, chronic_conditions)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO patients (id, full_name, phone, date_of_birth, allergies, chronic_conditions)
+       VALUES (gen_random_uuid(), $1, $2, NULLIF($3, '')::DATE, $4, $5)
        RETURNING *`,
-      [full_name.trim(), phone, date_of_birth, allergies, chronic_conditions]
+      [full_name.trim(), phone || null, date_of_birth || null, allergies || null, chronic_conditions || null]
     );
     return res.status(201).json({ customer: result.rows[0] });
   } catch (error) {

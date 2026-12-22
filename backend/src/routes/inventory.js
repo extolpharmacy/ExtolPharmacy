@@ -69,7 +69,7 @@ router.get('/', async (req, res, next) => {
   }
 });
 
-router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.post('/', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const {
@@ -131,7 +131,7 @@ router.post('/', allowRoles('pharmacist', 'technologist'), async (req, res, next
   }
 });
 
-router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.patch('/:id', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   try {
     const fields = [
       'sku', 'generic_name', 'brand_name', 'dosage_form', 'category',
@@ -192,7 +192,7 @@ router.patch('/:id', allowRoles('pharmacist', 'technologist'), async (req, res, 
   }
 });
 
-router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.patch('/batches/:id', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { batch_number, expiry_date, cost_price } = req.body || {};
@@ -255,7 +255,30 @@ router.patch('/batches/:id', allowRoles('pharmacist', 'technologist'), async (re
   }
 });
 
-router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), async (req, res, next) => {
+router.get('/adjustments', async (req,res,next)=>{
+  try {
+    const result=await query(`SELECT a.id,a.batch_id,a.drug_id,a.quantity_entered,a.quantity_unit,
+      a.quantity_delta_base_units,a.quantity_before_base_units,a.quantity_after_base_units,
+      a.reason,a.created_at,u.full_name AS adjusted_by_name
+      FROM inventory_stock_adjustments a LEFT JOIN users u ON u.id=a.adjusted_by
+      ORDER BY a.created_at DESC LIMIT 10000`);
+    res.json({adjustments:result.rows});
+  } catch(error){next(error);}
+});
+
+router.get('/batches/:id/adjustments', async (req,res,next)=>{
+  try {
+    const result=await query(`SELECT a.id,a.quantity_entered,a.quantity_unit,a.quantity_delta_base_units,
+      a.quantity_before_base_units,a.quantity_after_base_units,a.reason,a.created_at,
+      u.full_name AS adjusted_by_name
+      FROM inventory_stock_adjustments a
+      LEFT JOIN users u ON u.id=a.adjusted_by
+      WHERE a.batch_id=$1 ORDER BY a.created_at DESC LIMIT 500`,[req.params.id]);
+    res.json({adjustments:result.rows});
+  } catch(error){next(error);}
+});
+
+router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { quantity, quantity_unit = 'unit', reason } = req.body || {};
@@ -295,6 +318,7 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
     }
 
     const delta = adjustment * factor;
+    const before = Number(batch.quantity_remaining);
     const updated = await client.query(
       `UPDATE drug_batches
           SET quantity_remaining = quantity_remaining + $1
@@ -307,6 +331,13 @@ router.patch('/batches/:id/adjust', allowRoles('pharmacist', 'technologist'), as
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'Adjustment would make batch stock negative' });
     }
+
+    await client.query(
+      `INSERT INTO inventory_stock_adjustments
+        (batch_id,drug_id,quantity_entered,quantity_unit,quantity_delta_base_units,quantity_before_base_units,quantity_after_base_units,reason,adjusted_by)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [req.params.id,batch.drug_id,adjustment,quantity_unit,delta,before,Number(updated.rows[0].quantity_remaining),reason.trim(),req.user.id]
+    );
 
     await client.query('COMMIT');
     return res.json({ batch: updated.rows[0], adjustment_base_units: delta, reason: reason.trim() });

@@ -114,7 +114,12 @@
   function openModal(patient = null){
     const form = $('#patient-form');
     form.reset();
-    editingPatientId = patient ? String(patient.id) : null;
+    editingPatientId = patient ? String(patient.id || patient.patient_id || patient.customer_id || '') : null;
+    if (patient && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(editingPatientId)) {
+      editingPatientId = null;
+      PharmAPI.toast('This patient record has no valid database ID. Refresh the patient list and try again.','error');
+      return;
+    }
     $('#patient-modal-title').textContent = patient ? 'Edit patient' : 'Add patient';
     form.querySelector('[type=submit]').textContent = patient ? 'Save changes' : 'Save patient';
     if(patient){
@@ -130,14 +135,14 @@
     const q = $('#search').value.trim().toLowerCase();
     const rows = patients.filter(p => [p.full_name,p.phone,p.id].some(v=>String(v||'').toLowerCase().includes(q)));
     $('#count').textContent = `${rows.length} patient${rows.length===1?'':'s'}`;
-    $('#patients').innerHTML = rows.length ? rows.map(p=>`<tr>
+    $('#patients').innerHTML = rows.length ? rows.map((p,i)=>`<tr>
       <td><b>${esc(p.full_name)}</b><div class="muted small mono">${esc(String(p.id||'').slice(0,12))}</div></td>
       <td>${esc(p.phone||'—')}</td><td>${p.date_of_birth?esc(new Date(p.date_of_birth).toLocaleDateString()):'—'}</td>
       <td>${p.allergies?`<span class="pill pill-amber">${esc(p.allergies)}</span>`:'<span class="muted">None recorded</span>'}</td>
       <td>${esc(p.chronic_conditions||'—')}</td><td><span class="pill ${Number(p.outstanding_balance)>0?'pill-amber':'pill-green'}">${money(p.outstanding_balance||0)}</span></td><td><div class="flex flex-wrap gap-2">
-        <button class="btn" data-timeline="${esc(p.id)}">Timeline</button>
-        <button class="btn" data-edit="${esc(p.id)}" aria-label="Edit ${esc(p.full_name)}">Edit</button>
-        <button class="btn" data-delete="${esc(p.id)}" aria-label="Delete ${esc(p.full_name)}">Delete</button>
+        <button class="btn" data-timeline-index="${patients.indexOf(p)}">Timeline</button>
+        <button class="btn" data-edit-index="${patients.indexOf(p)}" aria-label="Edit ${esc(p.full_name)}">Edit</button>
+        <button class="btn" data-delete-index="${patients.indexOf(p)}" aria-label="Delete ${esc(p.full_name)}">Delete</button>
       </div></td>
     </tr>`).join('') : '<tr><td colspan="6" class="empty-state">No matching patients found.</td></tr>';
     window.lucide?.createIcons();
@@ -169,7 +174,7 @@
         ${events.length?events.map(renderTimelineEvent).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
     }catch(e){ $('#drawer-content').innerHTML=`<div class="alert">${esc(e.message)}</div>`; }
   }
-  $('#add-patient').addEventListener('click',openModal);
+  $('#add-patient').addEventListener('click', () => openModal());
   document.querySelectorAll('[data-close="patient-modal"]').forEach(b=>b.addEventListener('click',closeModal));
   $('#patient-modal').addEventListener('click',e=>{if(e.target.id==='patient-modal')closeModal()});
   $('#patient-form').addEventListener('submit',async e=>{
@@ -211,18 +216,18 @@
   });
   let currentTimelinePatientId=null;
   $('#patients').addEventListener('click',async e=>{
-    const timelineButton = e.target.closest('[data-timeline]');
-    const editButton = e.target.closest('[data-edit]');
-    const deleteButton = e.target.closest('[data-delete]');
-    if(timelineButton){ timeline(timelineButton.dataset.timeline); return; }
+    const timelineButton = e.target.closest('[data-timeline-index]');
+    const editButton = e.target.closest('[data-edit-index]');
+    const deleteButton = e.target.closest('[data-delete-index]');
+    if(timelineButton){ const patient=patients[Number(timelineButton.dataset.timelineIndex)]; if(patient?.id) timeline(patient.id); return; }
     if(editButton){
-      const patient = patients.find(p=>String(p.id)===String(editButton.dataset.edit));
+      const patient = patients[Number(editButton.dataset.editIndex)];
       if(patient) openModal(patient);
       return;
     }
     if(deleteButton){
-      const patient = patients.find(p=>String(p.id)===String(deleteButton.dataset.delete));
-      if(!patient) return;
+      const patient = patients[Number(deleteButton.dataset.deleteIndex)];
+      if(!patient || !patient.id) return PharmAPI.toast('This patient record has no valid database ID. Refresh the patient list.','error');
       const confirmed = window.confirm(`Delete patient "${patient.full_name}"? This is only allowed when the patient has no recorded sales or prescriptions.`);
       if(!confirmed) return;
       deleteButton.disabled = true;
