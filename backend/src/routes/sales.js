@@ -243,20 +243,9 @@ router.patch('/:id', async (req, res, next) => {
     );
     const amountPaid = Number(paidResult.rows[0].amount_paid);
 
-    // Deleting old lines invokes the existing trigger, restoring their sold quantities.
-    await client.query('DELETE FROM sale_items WHERE sale_id = $1', [sale.id]);
-
-    // Returned units are transferred out of sellable stock into the quarantine register.
+    // Create the return audit rows while their original sale-line references still exist.
     for (const returned of normalizedReturns) {
       const { original, quantity, reason: returnReason } = returned;
-      const stock = await client.query(
-        `UPDATE drug_batches
-            SET quantity_remaining = quantity_remaining - $1
-          WHERE id = $2 AND quantity_remaining >= $1
-          RETURNING id`,
-        [quantity, original.batch_id]
-      );
-      if (!stock.rowCount) throw Object.assign(new Error('Unable to place returned quantity into quarantine because the original batch stock could not be reconciled.'), { status: 409 });
       await client.query(
         `INSERT INTO sale_return_items
           (sale_id, original_sale_item_id, drug_id, batch_id, drug_name, batch_number,
@@ -266,6 +255,21 @@ router.patch('/:id', async (req, res, next) => {
           original.brand_name || original.generic_name, original.batch_number,
           quantity, original.unit_price, returnReason, req.user.id, req.user.full_name]
       );
+    }
+
+    // Deleting old lines invokes the existing trigger, restoring their sold quantities.
+    await client.query('DELETE FROM sale_items WHERE sale_id = $1', [sale.id]);
+
+    // Transfer returned units out of sellable stock into quarantine.
+    for (const returned of normalizedReturns) {
+      const stock = await client.query(
+        `UPDATE drug_batches
+            SET quantity_remaining = quantity_remaining - $1
+          WHERE id = $2 AND quantity_remaining >= $1
+          RETURNING id`,
+        [returned.quantity, returned.original.batch_id]
+      );
+      if (!stock.rowCount) throw Object.assign(new Error('Unable to place returned quantity into quarantine because the original batch stock could not be reconciled.'), { status: 409 });
     }
 
     let newTotal = 0;
