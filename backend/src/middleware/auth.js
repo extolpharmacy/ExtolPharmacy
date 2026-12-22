@@ -38,7 +38,8 @@ async function requireAuth(req, res, next) {
 
 function allowRoles(...roles) {
   return (req, res, next) => {
-    if (!req.user || (!roles.includes(req.user.role) && req.user.role !== 'administrator')) {
+    const isExtolOwner = String(req.user?.email || '').toLowerCase() === 'extolpharmacy@gmail.com';
+    if (!req.user || (!isExtolOwner && !roles.includes(req.user.role) && req.user.role !== 'administrator')) {
       return res.status(403).json({ error: 'You do not have permission to perform this action' });
     }
     return next();
