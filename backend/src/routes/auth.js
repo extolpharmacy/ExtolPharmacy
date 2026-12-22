@@ -183,8 +183,23 @@ router.delete('/users/:id', requireAuth, allowRoles('administrator'), async (req
     if (!deleted.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
     return res.json({ success: true, deleted_user: deleted.rows[0], message: 'Account deleted. Historical transactions have been retained with the former staff reference cleared.' });
   } catch (error) {
+    // Keep detailed PostgreSQL diagnostics in Render logs, never in the browser response.
+    console.error('Staff account deletion failed:', {
+      code: error.code,
+      message: error.message,
+      detail: error.detail,
+      constraint: error.constraint,
+      table: error.table,
+      column: error.column,
+      schema: error.schema,
+      routine: error.routine
+    });
+
     if (error.code === '23503' || error.code === '23502') {
-      return res.status(409).json({ error: 'The database still has a required reference to this account. Apply the account-deletion migration before deleting accounts with linked records.' });
+      return res.status(409).json({
+        error: 'The database prevented this account deletion to protect linked records. Please contact the system administrator.',
+        database_error: error.code
+      });
     }
     return next(error);
   }
