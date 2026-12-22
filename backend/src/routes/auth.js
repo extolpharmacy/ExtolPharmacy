@@ -3,8 +3,22 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('../db');
 const { requireAuth, allowRoles } = require('../middleware/auth');
+const { createRateLimiter } = require('../middleware/security');
 
 const router = express.Router();
+
+// Limits are per client IP. A generous login threshold avoids disrupting normal
+// staff who share the pharmacy's internet connection.
+const loginRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many login attempts from this network. Please wait 15 minutes and try again.'
+});
+const registrationRateLimit = createRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many registration attempts from this network. Please try again later.'
+});
 
 // The ExtolPharmacy owner account is the immutable root authority.
 const SUPER_ADMIN_EMAIL = 'extolpharmacy@gmail.com';
@@ -27,7 +41,7 @@ function publicUser(user) {
   };
 }
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginRateLimit, async (req, res, next) => {
   try {
     const { email, password } = req.body || {};
     if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
@@ -56,7 +70,7 @@ router.post('/login', async (req, res, next) => {
 
 // Public registration always creates a pending cashier account. Role and status
 // supplied by the browser are deliberately ignored.
-router.post('/register', async (req, res, next) => {
+router.post('/register', registrationRateLimit, async (req, res, next) => {
   try {
     const { full_name, email, password, license_number = null } = req.body || {};
     if (!full_name || typeof full_name !== 'string' ||
