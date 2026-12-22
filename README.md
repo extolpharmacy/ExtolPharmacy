@@ -69,3 +69,11 @@ Configure a local `.env` file with development database credentials and a develo
 - Review Render deployment logs after releases.
 - Test the health endpoint and sign-in after backend deployments.
 - Verify critical workflows after releases: inventory, procurement, checkout, patient payments, returns/refunds, finance and reports.
+
+## API security controls
+
+- Browser API requests are restricted by the configured `FRONTEND_URL` CORS allowlist.
+- Login is limited to 30 requests per client IP per 15 minutes; registration is limited to 10 requests per client IP per hour. Excess requests receive HTTP 429 and a retry interval.
+- Authentication rate-limit counters are stored in application memory. They reset when the backend restarts and are not shared between multiple backend instances. If the service is scaled to multiple instances, use a shared rate-limit store before relying on these limits across the whole deployment.
+- The API sends security headers to prevent MIME sniffing and framing, restrict referrers, and enable HSTS in production.
+- In production, Express trusts the nearest Render proxy to obtain the client IP for rate limiting.
