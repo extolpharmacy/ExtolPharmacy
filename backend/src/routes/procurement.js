@@ -16,18 +16,18 @@ const { requireAuth, allowRoles } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth);
 
-router.get('/suppliers',allowRoles('pharmacist','technologist','accountant'), async (req,res,next)=>{try{
+router.get('/suppliers',allowRoles('pharmacist','pharmacist','accountant'), async (req,res,next)=>{try{
  const r=await query(`SELECT id,name,contact_person,phone,email,address,lead_time_days,created_at FROM suppliers ORDER BY name ASC`);
  res.json({suppliers:r.rows});
 }catch(e){next(e)}});
-router.post('/suppliers',allowRoles('pharmacist','technologist'),async(req,res,next)=>{try{
+router.post('/suppliers',allowRoles('pharmacist','pharmacist'),async(req,res,next)=>{try{
  const {name,contact_person=null,phone=null,email=null,address=null,lead_time_days=0}=req.body||{},lead=Number(lead_time_days);
  if(!String(name||'').trim())return res.status(400).json({error:'Supplier name is required'});
  if(!Number.isSafeInteger(lead)||lead<0)return res.status(400).json({error:'Lead time must be a whole number of calendar days'});
  const r=await query(`INSERT INTO suppliers(name,contact_person,phone,email,address,lead_time_days) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[String(name).trim(),contact_person,phone,email,address,lead]);
  res.status(201).json({supplier:r.rows[0]});
 }catch(e){if(e.code==='23505')return res.status(409).json({error:'A supplier with these details already exists'});next(e)}});
-router.patch('/suppliers/:id',allowRoles('pharmacist','technologist'),async(req,res,next)=>{try{
+router.patch('/suppliers/:id',allowRoles('pharmacist','pharmacist'),async(req,res,next)=>{try{
  const {name,contact_person=null,phone=null,email=null,address=null,lead_time_days=0}=req.body||{},lead=Number(lead_time_days);
  if(!String(name||'').trim())return res.status(400).json({error:'Supplier name is required'});
  if(!Number.isSafeInteger(lead)||lead<0)return res.status(400).json({error:'Lead time must be a whole number of calendar days'});
@@ -39,7 +39,7 @@ router.delete('/suppliers/:id',allowRoles('pharmacist'),async(req,res,next)=>{tr
 }catch(e){if(e.code==='23503')return res.status(409).json({error:'This supplier is linked to purchase orders or stock batches and cannot be deleted. You can edit the supplier instead.'});next(e)}});
 
 // Cost is stored and entered per individual base unit throughout procurement.
-router.get('/',allowRoles('pharmacist','technologist','accountant'),async(req,res,next)=>{try{
+router.get('/',allowRoles('pharmacist','pharmacist','accountant'),async(req,res,next)=>{try{
  const r=await query(`SELECT po.*,s.name AS supplier_name,
  COALESCE((SELECT SUM(pp.amount) FROM purchase_order_payments pp WHERE pp.po_id=po.id),0)::NUMERIC(14,2) AS amount_paid,
  COALESCE((SELECT json_agg(json_build_object('amount',pp.amount,'payment_date',pp.payment_date,'payment_method',pp.payment_method,'reference_number',pp.reference_number,'notes',pp.notes) ORDER BY pp.payment_date DESC,pp.created_at DESC) FROM purchase_order_payments pp WHERE pp.po_id=po.id),'[]'::json) AS payments,
@@ -57,7 +57,7 @@ router.get('/',allowRoles('pharmacist','technologist','accountant'),async(req,re
  res.json({purchase_orders:r.rows});
 }catch(e){next(e)}});
 
-router.post('/',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
+router.post('/',allowRoles('pharmacist','pharmacist'),async(req,res,next)=>{
  const client=await pool.connect();
  try{
   const {supplier_id,status='draft',items}=req.body||{},po_number=String(req.body?.po_number||`PO-${Date.now()}`).trim();
@@ -88,11 +88,11 @@ router.post('/',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
 });
 
 
-router.get('/:id/payments', allowRoles('pharmacist','technologist','accountant'), async (req,res,next)=>{try{
+router.get('/:id/payments', allowRoles('pharmacist','pharmacist','accountant'), async (req,res,next)=>{try{
  const r=await query(`SELECT pp.*,u.full_name AS recorded_by_name FROM purchase_order_payments pp LEFT JOIN users u ON u.id=pp.recorded_by WHERE pp.po_id=$1 ORDER BY pp.payment_date DESC,pp.created_at DESC`,[req.params.id]);
  res.json({payments:r.rows});
 }catch(e){next(e)}});
-router.post('/:id/payments',allowRoles('pharmacist','technologist','accountant'),async(req,res,next)=>{
+router.post('/:id/payments',allowRoles('pharmacist','pharmacist','accountant'),async(req,res,next)=>{
  const client=await pool.connect();
  try{
   const amount=Number(req.body?.amount),method=String(req.body?.payment_method||'').trim(),date=req.body?.payment_date||new Date().toISOString().slice(0,10);
@@ -111,7 +111,7 @@ router.post('/:id/payments',allowRoles('pharmacist','technologist','accountant')
  finally{client.release()}
 });
 
-router.patch('/:id/receive',allowRoles('pharmacist','technologist'),async(req,res,next)=>{
+router.patch('/:id/receive',allowRoles('pharmacist','pharmacist'),async(req,res,next)=>{
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
