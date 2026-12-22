@@ -41,11 +41,11 @@
  </div>
 </div>
 
-</div><script src="/js/shell.js"></script><script>
+<section class="card" style="margin-top:16px" id="quarantine-card"><div class="section-head"><span class="card-title">Returned medicines awaiting inspection</span><span class="pill pill-amber">Quarantine</span></div><p class="muted small">Returned medicines are excluded from sellable inventory until a pharmacist completes inspection.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Medicine</th><th>Batch</th><th>Quantity (base units)</th><th>Receipt</th><th>Return reason</th><th>Status / action</th></tr></thead><tbody id="quarantine-rows"><tr><td colspan="6" class="empty-state">Loading returned items…</td></tr></tbody></table></div></section></div><script src="/js/shell.js"></script><script>
 const fmtDate=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'—';
 let recentSales=[], editSale=null, inventoryForEdit=[];
 const saleModal=document.getElementById('edit-sale-modal');
-const currentUser=JSON.parse(localStorage.getItem('extolpharmacy_user')||'{}');
+const currentUser=PharmAPI.currentUser()||{};
 const isOwner=String(currentUser.email||'').toLowerCase()==='extolpharmacy@gmail.com';
 async function load(){try{const [r,s]=await Promise.all([PharmAPI.api('/api/reports/summary'),PharmAPI.api('/api/sales?limit=7')]);const x=r.summary;document.getElementById('today-revenue').textContent=PharmAPI.money(x.today.revenue);document.getElementById('today-count').textContent=x.today.transactions+' transactions today';document.getElementById('month-revenue').textContent=PharmAPI.money(x.this_month.revenue);document.getElementById('month-count').textContent=x.this_month.transactions+' transactions this month';document.getElementById('drug-count').textContent=x.inventory.drug_count;document.getElementById('stock-units').textContent=Number(x.inventory.total_base_units).toLocaleString()+' available base units';document.getElementById('stock-alerts').textContent=x.alerts.low_stock_drugs;document.getElementById('month-procurement').textContent=PharmAPI.money(x.procurement_this_month?.spend);document.getElementById('month-supplier-paid').textContent=PharmAPI.money(x.supplier_payments_this_month?.cash_paid);document.getElementById('month-other-income').textContent=PharmAPI.money(x.other_financials_this_month?.other_income);document.getElementById('month-other-expenses').textContent=PharmAPI.money(x.other_financials_this_month?.other_expenses);document.getElementById('month-gross-profit').textContent=PharmAPI.money(x.known_gross_profit_this_month?.known_gross_profit);document.getElementById('gross-profit-coverage').textContent=(x.known_gross_profit_this_month?.costed_lines||0)+' of '+(x.known_gross_profit_this_month?.lines||0)+' sale lines have saved cost prices';
 document.getElementById('low-stock-count').textContent=x.alerts.low_stock_drugs;document.getElementById('expiry-count').textContent=x.alerts.drugs_with_expiring_batches;document.getElementById('expired-note').textContent=Number(x.alerts.expired_base_units||0).toLocaleString()+' expired base units require attention.';
@@ -100,5 +100,16 @@ document.getElementById('save-edit-sale').onclick=async()=>{
  catch(e){PharmAPI.toast(e.message,'error')}
  finally{button.disabled=false;button.textContent='Save sale changes'}
 };
+async function loadQuarantine(){
+ const host=document.getElementById('quarantine-rows');
+ if(!['administrator','pharmacist'].includes(currentUser.role)){document.getElementById('quarantine-card').style.display='none';return}
+ try{
+  const result=await PharmAPI.api('/api/sales/returns/quarantine');
+  const rows=result.returns||[];
+  host.innerHTML=rows.length?rows.map(x=>`<tr><td>${x.drug_name}</td><td>${x.batch_number||'—'}</td><td>${Number(x.quantity_in_base_units).toLocaleString()}</td><td>${x.receipt_number}</td><td>${x.reason}</td><td>${x.inspection_status==='pending'?'<button class="btn btn-primary" data-inspect="${x.id}" data-status="approved">Approve</button> <button class="btn" data-inspect="${x.id}" data-status="damaged">Damaged</button> <button class="btn" data-inspect="${x.id}" data-status="expired">Expired</button> <button class="btn btn-danger" data-inspect="${x.id}" data-status="disposed">Dispose</button>':`<span class="pill pill-slate">${x.inspection_status}</span><div class="muted small">${x.inspected_by_name||''}</div>`}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No returned medicines are awaiting inspection.</td></tr>';
+  host.querySelectorAll('[data-inspect]').forEach(b=>b.onclick=async()=>{const note=window.prompt('Inspection note (optional):','');if(note===null)return;b.disabled=true;try{await PharmAPI.api('/api/sales/returns/'+encodeURIComponent(b.dataset.inspect)+'/inspect',{method:'PATCH',body:{inspection_status:b.dataset.status,inspection_note:note}});PharmAPI.toast('Inspection outcome recorded.','success');await loadQuarantine();}catch(e){PharmAPI.toast(e.message,'error');b.disabled=false;}});
+ }catch(e){host.innerHTML=`<tr><td colspan="6" class="empty-state">${e.message}</td></tr>`;}
+}
 load();
+loadQuarantine();
 </script></body></html>
