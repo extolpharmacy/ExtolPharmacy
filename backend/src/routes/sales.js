@@ -346,6 +346,41 @@ router.patch('/:id', async (req, res, next) => {
   }
 });
 
+
+router.post('/:id/refunds', async (req, res, next) => {
+ const client=await pool.connect();
+ try {
+  const {returned_items,reason,payment_method}=req.body||{};
+  if(!Array.isArray(returned_items)||!returned_items.length) return res.status(400).json({error:'Select at least one returned medicine and quantity.'});
+  if(!String(reason||'').trim()) return res.status(400).json({error:'A return reason is required.'});
+  if(!String(payment_method||'').trim()) return res.status(400).json({error:'Choose the refund payment method.'});
+  await client.query('BEGIN');
+  const sr=await client.query('SELECT * FROM sales WHERE id=$1 FOR UPDATE',[req.params.id]);
+  if(!sr.rowCount) throw Object.assign(new Error('Sale not found.'),{status:404});
+  const sale=sr.rows[0], owner=String(req.user?.email||'').toLowerCase()==='extolpharmacy@gmail.com';
+  if(!owner&&sale.cashier_id!==req.user.id) throw Object.assign(new Error('Only the original cashier or ExtolPharmacy Super Administrator can process this return.'),{status:403});
+  const returned=[],seen=new Set(); let total=0;
+  for(const entry of returned_items){
+   const ir=await client.query('SELECT si.*,d.generic_name,d.brand_name,b.batch_number FROM sale_items si JOIN drugs d ON d.id=si.drug_id JOIN drug_batches b ON b.id=si.batch_id WHERE si.id=$1 AND si.sale_id=$2 FOR UPDATE OF si',[entry.sale_item_id,sale.id]);
+   if(!ir.rowCount||seen.has(String(entry.sale_item_id))) throw Object.assign(new Error('A selected sale item is invalid or duplicated.'),{status:400});
+   seen.add(String(entry.sale_item_id)); const item=ir.rows[0],qty=Number(entry.quantity_in_base_units);
+   if(!Number.isSafeInteger(qty)||qty<=0) throw Object.assign(new Error('Returned quantities must be positive whole base units.'),{status:400});
+   const prior=await client.query('SELECT COALESCE(SUM(quantity_in_base_units),0)::INT AS qty FROM sale_return_items WHERE original_sale_item_id=$1',[item.id]);
+   if(qty+Number(prior.rows[0].qty)>Number(item.quantity_in_base_units)) throw Object.assign(new Error('Returned quantity exceeds the quantity originally sold, after previous returns.'),{status:409});
+   total+=qty*Number(item.unit_price); returned.push({item,qty});
+  }
+  total=Number(total.toFixed(2));
+  for(const x of returned){
+   await client.query('INSERT INTO sale_return_items (sale_id,original_sale_item_id,drug_id,batch_id,drug_name,batch_number,quantity_in_base_units,unit_price,reason,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+    [sale.id,x.item.id,x.item.drug_id,x.item.batch_id,x.item.brand_name||x.item.generic_name,x.item.batch_number,x.qty,x.item.unit_price,String(reason).trim(),req.user.id,req.user.full_name]);
+  }
+  const refund=await client.query('INSERT INTO sale_refunds (sale_id,amount,payment_method,reason,processed_by,processed_by_name) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',[sale.id,total,String(payment_method).trim(),String(reason).trim(),req.user.id,req.user.full_name]);
+  await client.query('COMMIT');
+  return res.status(201).json({success:true,refund:refund.rows[0],refund_amount:total,returned_items_quarantined:returned.length,message:'Refund recorded. Returned medicines are quarantined pending inspection.'});
+ } catch(error){await client.query('ROLLBACK').catch(()=>{});return next(error)}
+ finally{client.release()}
+});
+
 router.get('/returns/quarantine', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
   try {
     const result = await query(
