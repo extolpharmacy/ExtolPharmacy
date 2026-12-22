@@ -13,18 +13,18 @@ router.get('/summary', allowRoles('pharmacist', 'accountant'), async (req, res, 
     ] = await Promise.all([
       query(
         `SELECT COUNT(*)::INT AS transactions,
-                COALESCE(SUM(total_amount),0)::NUMERIC(12,2) AS revenue
+                GREATEST(COALESCE(SUM(total_amount),0) - (SELECT COALESCE(SUM(amount),0) FROM sale_refunds WHERE created_at >= CURRENT_DATE),0)::NUMERIC(12,2) AS revenue
            FROM sales WHERE created_at >= CURRENT_DATE`
       ),
       query(
         `SELECT COUNT(*)::INT AS transactions,
-                COALESCE(SUM(total_amount),0)::NUMERIC(12,2) AS revenue
+                GREATEST(COALESCE(SUM(total_amount),0) - (SELECT COALESCE(SUM(amount),0) FROM sale_refunds WHERE created_at >= date_trunc('month', CURRENT_DATE)),0)::NUMERIC(12,2) AS revenue
            FROM sales
           WHERE created_at >= date_trunc('month', CURRENT_DATE)`
       ),
       query(
         `SELECT COUNT(*)::INT AS transactions,
-                COALESCE(SUM(total_amount),0)::NUMERIC(12,2) AS revenue
+                GREATEST(COALESCE(SUM(total_amount),0) - (SELECT COALESCE(SUM(amount),0) FROM sale_refunds WHERE created_at >= date_trunc('week', CURRENT_DATE)),0)::NUMERIC(12,2) AS revenue
            FROM sales
           WHERE created_at >= date_trunc('week', CURRENT_DATE)`
       ),
@@ -145,7 +145,7 @@ router.get('/advanced', allowRoles('pharmacist', 'accountant'), async (req, res,
       query(`SELECT d.sku,COALESCE(d.brand_name,d.generic_name) AS drug,b.batch_number,b.expiry_date,b.quantity_remaining,CASE WHEN b.expiry_date<CURRENT_DATE THEN 'Expired' ELSE 'Expiring soon' END AS status FROM drug_batches b JOIN drugs d ON d.id=b.drug_id WHERE b.quantity_remaining>0 AND b.expiry_date<=CURRENT_DATE+INTERVAL '90 days' ORDER BY b.expiry_date`),
       query(`SELECT p.full_name AS patient,p.phone,COUNT(s.id)::INT AS unpaid_sales,COALESCE(SUM(s.total_amount-COALESCE(pay.paid,0)),0)::NUMERIC(14,2) AS balance_due FROM patients p JOIN sales s ON s.patient_id=p.id LEFT JOIN LATERAL(SELECT SUM(amount) AS paid FROM sale_payments WHERE sale_id=s.id) pay ON TRUE GROUP BY p.id HAVING SUM(s.total_amount-COALESCE(pay.paid,0))>0.009 ORDER BY balance_due DESC`),
       query(`SELECT COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expenses, COALESCE(SUM(tax_amount) FILTER(WHERE transaction_type='income'),0)::NUMERIC(14,2) AS other_income_tax_recorded, COALESCE(SUM(tax_amount) FILTER(WHERE transaction_type='expense'),0)::NUMERIC(14,2) AS other_expense_tax_recorded, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='operating'),0)::NUMERIC(14,2) AS operating_expenses, COALESCE(SUM(net_amount) FILTER(WHERE transaction_type='expense' AND expense_class='capital'),0)::NUMERIC(14,2) AS capital_expenditure, COALESCE((SELECT SUM(amount_paid) FROM other_financial_transactions WHERE transaction_type='income' AND payment_date BETWEEN $1::date AND $2::date),0)::NUMERIC(14,2) AS income_cash_received, COALESCE((SELECT SUM(amount_paid) FROM other_financial_transactions WHERE transaction_type='expense' AND payment_date BETWEEN $1::date AND $2::date),0)::NUMERIC(14,2) AS expense_cash_paid, COUNT(*)::INT AS transaction_count FROM other_financial_transactions WHERE transaction_date >= $1::date AND transaction_date <= $2::date`,p),
-      query(`SELECT COALESCE(SUM(amount),0)::NUMERIC(14,2) AS sales_cash_received FROM sale_payments WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day'`,p),
+      query(`SELECT GREATEST(COALESCE((SELECT SUM(amount) FROM sale_payments WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day'),0)-COALESCE((SELECT SUM(amount) FROM sale_refunds WHERE created_at >= $1::date AND created_at < $2::date+INTERVAL '1 day'),0),0)::NUMERIC(14,2) AS sales_cash_received`,p),
       query(`SELECT pp.payment_date,po.po_number,sp.name AS supplier,pp.amount,pp.payment_method,pp.reference_number,u.full_name AS recorded_by FROM purchase_order_payments pp JOIN purchase_orders po ON po.id=pp.po_id JOIN suppliers sp ON sp.id=po.supplier_id LEFT JOIN users u ON u.id=pp.recorded_by WHERE pp.payment_date >= $1::date AND pp.payment_date <= $2::date ORDER BY pp.payment_date DESC,pp.created_at DESC`,p)
     ]);
     const other = otherFinancials.rows[0];
