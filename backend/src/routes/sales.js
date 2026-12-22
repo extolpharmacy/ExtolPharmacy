@@ -175,6 +175,221 @@ router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => 
   }
 });
 
+
+function isExtolSuperAdmin(user) {
+  return String(user?.email || '').toLowerCase() === 'extolpharmacy@gmail.com';
+}
+
+// A sale can be edited by its original cashier or by the ExtolPharmacy owner.
+router.patch('/:id', async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { items, returned_items = [], reason } = req.body || {};
+    if (!Array.isArray(items) || !items.length) {
+      return res.status(400).json({ error: 'Provide the complete replacement sale items.' });
+    }
+    if (!String(reason || '').trim()) {
+      return res.status(400).json({ error: 'Enter a reason for editing this completed sale.' });
+    }
+    if (!Array.isArray(returned_items)) {
+      return res.status(400).json({ error: 'returned_items must be an array.' });
+    }
+
+    await client.query('BEGIN');
+    const saleResult = await client.query(
+      'SELECT * FROM sales WHERE id = $1 FOR UPDATE',
+      [req.params.id]
+    );
+    if (!saleResult.rowCount) throw Object.assign(new Error('Sale not found.'), { status: 404 });
+    const sale = saleResult.rows[0];
+    const superAdmin = isExtolSuperAdmin(req.user);
+    if (!superAdmin && sale.cashier_id !== req.user.id) {
+      throw Object.assign(new Error('Only the staff member who recorded this sale or the ExtolPharmacy Super Administrator can edit it.'), { status: 403 });
+    }
+
+    const oldItemsResult = await client.query(
+      `SELECT si.*, d.generic_name, d.brand_name, b.batch_number
+         FROM sale_items si
+         JOIN drugs d ON d.id = si.drug_id
+         JOIN drug_batches b ON b.id = si.batch_id
+        WHERE si.sale_id = $1
+        ORDER BY si.id FOR UPDATE OF si`,
+      [sale.id]
+    );
+    const oldItems = oldItemsResult.rows;
+    const oldSnapshot = {
+      sale: { id: sale.id, receipt_number: sale.receipt_number, total_amount: sale.total_amount, payment_method: sale.payment_method },
+      items: oldItems
+    };
+    const oldById = new Map(oldItems.map(x => [String(x.id), x]));
+    const normalizedReturns = [];
+    const seenReturns = new Set();
+    for (const entry of returned_items) {
+      const original = oldById.get(String(entry.sale_item_id));
+      const quantity = Number(entry.quantity_in_base_units);
+      const returnReason = String(entry.reason || reason).trim();
+      if (!original || seenReturns.has(String(entry.sale_item_id)) ||
+          !Number.isSafeInteger(quantity) || quantity <= 0 ||
+          quantity > Number(original.quantity_in_base_units) || !returnReason) {
+        throw Object.assign(new Error('Each returned item must reference a sale line and have a valid returned quantity and reason.'), { status: 400 });
+      }
+      seenReturns.add(String(entry.sale_item_id));
+      normalizedReturns.push({ original, quantity, reason: returnReason });
+    }
+
+    const paidResult = await client.query(
+      'SELECT COALESCE(SUM(amount),0) AS amount_paid FROM sale_payments WHERE sale_id = $1',
+      [sale.id]
+    );
+    const amountPaid = Number(paidResult.rows[0].amount_paid);
+
+    // Deleting old lines invokes the existing trigger, restoring their sold quantities.
+    await client.query('DELETE FROM sale_items WHERE sale_id = $1', [sale.id]);
+
+    // Returned units are transferred out of sellable stock into the quarantine register.
+    for (const returned of normalizedReturns) {
+      const { original, quantity, reason: returnReason } = returned;
+      const stock = await client.query(
+        `UPDATE drug_batches
+            SET quantity_remaining = quantity_remaining - $1
+          WHERE id = $2 AND quantity_remaining >= $1
+          RETURNING id`,
+        [quantity, original.batch_id]
+      );
+      if (!stock.rowCount) throw Object.assign(new Error('Unable to place returned quantity into quarantine because the original batch stock could not be reconciled.'), { status: 409 });
+      await client.query(
+        `INSERT INTO sale_return_items
+          (sale_id, original_sale_item_id, drug_id, batch_id, drug_name, batch_number,
+           quantity_in_base_units, unit_price, reason, created_by, created_by_name)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [sale.id, original.id, original.drug_id, original.batch_id,
+          original.brand_name || original.generic_name, original.batch_number,
+          quantity, original.unit_price, returnReason, req.user.id, req.user.full_name]
+      );
+    }
+
+    let newTotal = 0;
+    const newSnapshotItems = [];
+    for (const item of items) {
+      if (!item || !item.drug_id) throw Object.assign(new Error('Every replacement sale line must include a medicine.'), { status: 400 });
+      const drugResult = await client.query(
+        'SELECT id, generic_name, brand_name, unit_price, units_per_sachet, sachets_per_pack FROM drugs WHERE id = $1 FOR SHARE',
+        [item.drug_id]
+      );
+      if (!drugResult.rowCount) throw Object.assign(new Error('A selected medicine no longer exists.'), { status: 404 });
+      const drug = drugResult.rows[0];
+      const unit = item.quantity_unit || 'unit';
+      const baseUnits = convertQuantity(item.quantity, unit, drug.units_per_sachet, drug.sachets_per_pack);
+      const unitPrice = item.unit_price === undefined ? Number(drug.unit_price) : Number(item.unit_price);
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) throw Object.assign(new Error('A sale item has an invalid unit price.'), { status: 400 });
+
+      let remaining = baseUnits;
+      const batches = await client.query(
+        `SELECT id, batch_number, expiry_date, quantity_remaining, cost_price
+           FROM drug_batches
+          WHERE drug_id = $1 AND expiry_date >= CURRENT_DATE AND quantity_remaining > 0
+          ORDER BY expiry_date ASC, created_at ASC FOR UPDATE`,
+        [drug.id]
+      );
+      for (const batch of batches.rows) {
+        if (remaining <= 0) break;
+        const allocated = Math.min(remaining, Number(batch.quantity_remaining));
+        const subtotal = Number((allocated * unitPrice).toFixed(2));
+        const inserted = await client.query(
+          `INSERT INTO sale_items
+            (sale_id, drug_id, batch_id, quantity, quantity_unit, quantity_in_base_units, unit_price, subtotal, cost_price_at_sale)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          [sale.id, drug.id, batch.id, allocated, 'unit', allocated, unitPrice, subtotal, Number(batch.cost_price)]
+        );
+        newTotal += subtotal;
+        remaining -= allocated;
+        newSnapshotItems.push({ ...inserted.rows[0], drug_name: drug.brand_name || drug.generic_name, batch_number: batch.batch_number });
+      }
+      if (remaining > 0) throw Object.assign(new Error('Insufficient non-expired stock for ' + (drug.brand_name || drug.generic_name) + '; short by ' + remaining + ' base units.'), { status: 409 });
+    }
+
+    newTotal = Number(newTotal.toFixed(2));
+    if (amountPaid > newTotal + 0.001) {
+      throw Object.assign(new Error('The revised sale total is below the amount already collected. Record or reconcile the customer refund before reducing the sale total.'), { status: 409 });
+    }
+    const updated = await client.query(
+      `UPDATE sales
+          SET total_amount = $1, last_edited_at = now(), last_edited_by = $2
+        WHERE id = $3 RETURNING *`,
+      [newTotal, req.user.id, sale.id]
+    );
+    const newSnapshot = { sale: updated.rows[0], items: newSnapshotItems, returned_items: normalizedReturns.map(x => ({ sale_item_id: x.original.id, quantity_in_base_units: x.quantity, reason: x.reason })) };
+    await client.query(
+      `INSERT INTO sale_edit_audit (sale_id, edited_by, editor_name, reason, before_snapshot, after_snapshot)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb)`,
+      [sale.id, req.user.id, req.user.full_name, String(reason).trim(), JSON.stringify(oldSnapshot), JSON.stringify(newSnapshot)]
+    );
+    await client.query('COMMIT');
+    return res.json({
+      success: true,
+      sale: updated.rows[0],
+      amount_paid: amountPaid,
+      balance_due: Number((newTotal - amountPaid).toFixed(2)),
+      returned_items_quarantined: normalizedReturns.length,
+      message: 'Sale updated. Returned medicines are quarantined and are not available for resale until inspected.'
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
+router.get('/returns/quarantine', allowRoles('pharmacist', 'accountant'), async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT r.*, s.receipt_number
+         FROM sale_return_items r
+         JOIN sales s ON s.id = r.sale_id
+        ORDER BY CASE r.inspection_status WHEN 'pending' THEN 0 ELSE 1 END, r.created_at DESC
+        LIMIT 300`
+    );
+    return res.json({ returns: result.rows });
+  } catch (error) { return next(error); }
+});
+
+router.patch('/returns/:id/inspect', allowRoles('pharmacist'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { inspection_status, inspection_note = '' } = req.body || {};
+    if (!['approved', 'damaged', 'expired', 'disposed'].includes(inspection_status)) {
+      return res.status(400).json({ error: 'Choose approved, damaged, expired, or disposed.' });
+    }
+    await client.query('BEGIN');
+    const current = await client.query('SELECT * FROM sale_return_items WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!current.rowCount) throw Object.assign(new Error('Quarantined return not found.'), { status: 404 });
+    const item = current.rows[0];
+    if (item.inspection_status !== 'pending') throw Object.assign(new Error('This returned item has already been inspected.'), { status: 409 });
+    if (inspection_status === 'approved') {
+      if (!item.batch_id) throw Object.assign(new Error('Original batch is unavailable; create a separately traceable batch after physical inspection.'), { status: 409 });
+      const batch = await client.query(
+        `UPDATE drug_batches SET quantity_remaining = quantity_remaining + $1
+          WHERE id = $2 AND expiry_date >= CURRENT_DATE RETURNING id`,
+        [item.quantity_in_base_units, item.batch_id]
+      );
+      if (!batch.rowCount) throw Object.assign(new Error('The original batch has expired or no longer exists. It cannot be returned to sellable stock.'), { status: 409 });
+    }
+    const updated = await client.query(
+      `UPDATE sale_return_items
+          SET inspection_status = $1, inspected_by = $2, inspected_by_name = $3,
+              inspection_note = $4, inspected_at = now()
+        WHERE id = $5 RETURNING *`,
+      [inspection_status, req.user.id, req.user.full_name, String(inspection_note).trim(), req.params.id]
+    );
+    await client.query('COMMIT');
+    return res.json({ success: true, return_item: updated.rows[0], message: inspection_status === 'approved' ? 'Inspection passed; quantity returned to its original unexpired batch.' : 'Inspection outcome recorded; item remains excluded from sellable stock.' });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(error);
+  } finally { client.release(); }
+});
+
 router.post('/:id/payments', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, res, next) => {
   const client = await pool.connect();
   try {
