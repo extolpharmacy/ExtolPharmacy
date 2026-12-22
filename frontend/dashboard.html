@@ -30,6 +30,8 @@
  <div class="modal" style="width:min(900px,96vw);max-height:90vh;overflow:auto">
   <div class="modal-head"><h3>Edit completed sale</h3><button class="icon-button" id="close-edit-sale" type="button" aria-label="Close">×</button></div>
   <p class="muted small" id="edit-sale-receipt"></p>
+  <div class="form-group"><label class="field-label" for="sale-return-mode">Return outcome</label><select class="field" id="sale-return-mode"><option value="exchange">Exchange / revise sale</option><option value="refund">Refund money only (no replacement purchase)</option></select></div>
+  <div id="refund-method-wrap" class="form-group" style="display:none"><label class="field-label" for="refund-payment-method">Refund payment method</label><select class="field" id="refund-payment-method"><option value="cash">Cash</option><option value="bank transfer">Bank transfer</option><option value="POS">POS</option><option value="other">Other</option></select></div>
   <div class="alert small">Enter the quantity being returned in base units. Returned medicines go into quarantine and cannot be sold until a pharmacist inspects them. Quantities kept from the original sale remain on the revised receipt.</div>
   <div class="form-group"><label class="field-label">Reason for editing / return *</label><input class="field" id="sale-edit-reason" required placeholder="e.g. Customer returned item for replacement"></div>
   <h4 class="card-title" style="margin:16px 0 8px">Original items</h4>
@@ -92,6 +94,7 @@ async function openSaleEditor(id){
  try{if(!inventoryForEdit.length){const r=await PharmAPI.api('/api/inventory');inventoryForEdit=r.inventory||[];}
  document.getElementById('edit-sale-receipt').textContent='Receipt '+editSale.receipt_number+' · Original cashier: '+(editSale.cashier_name||'Former staff account');
  document.getElementById('sale-edit-reason').value='';
+ document.getElementById('sale-return-mode').value='exchange';document.getElementById('refund-method-wrap').style.display='none';document.getElementById('replacement-items').style.display='block';document.getElementById('add-replacement-item').style.display='inline-flex';
  document.getElementById('edit-sale-items').innerHTML=(editSale.items||[]).map((it,i)=>`<tr data-original-line="${it.id}"><td>${it.drug_name||it.generic_name}<div class="muted small">${it.batch_number||'Batch unavailable'}</div></td><td>${Number(it.quantity_in_base_units)}</td><td><input class="field return-qty" type="number" min="0" max="${Number(it.quantity_in_base_units)}" step="1" value="0" style="width:110px" aria-label="Return quantity in base units"></td><td><input class="field original-price" type="number" min="0" step="0.01" value="${Number(it.unit_price)}" style="width:120px" aria-label="Unit price"></td></tr>`).join('');
  document.getElementById('replacement-items').innerHTML='';
  saleModal.classList.add('open');
@@ -106,6 +109,7 @@ function addReplacementRow(){
  document.getElementById('replacement-items').appendChild(row);
 }
 document.getElementById('add-replacement-item').onclick=addReplacementRow;
+document.getElementById('sale-return-mode').onchange=e=>{const refund=e.target.value==='refund';document.getElementById('refund-method-wrap').style.display=refund?'block':'none';document.getElementById('replacement-items').style.display=refund?'none':'block';document.getElementById('add-replacement-item').style.display=refund?'none':'inline-flex';};
 function closeSaleEditor(){saleModal.classList.remove('open');editSale=null}
 document.getElementById('close-edit-sale').onclick=closeSaleEditor;
 document.getElementById('cancel-edit-sale').onclick=closeSaleEditor;
@@ -129,6 +133,16 @@ document.getElementById('save-edit-sale').onclick=async()=>{
   items.push({drug_id,quantity,quantity_unit,unit_price});
  }
  if(!items.length)return PharmAPI.toast('A revised sale must contain at least one item.','error');
+ const mode=document.getElementById('sale-return-mode').value;
+ if(!returned_items.length)return PharmAPI.toast('Enter a returned quantity for at least one original item.','error');
+ if(mode==='refund'){
+  const button=document.getElementById('save-edit-sale');button.disabled=true;button.textContent='Processing refund…';
+  try{const result=await PharmAPI.api('/api/sales/'+encodeURIComponent(editSale.id)+'/refunds',{method:'POST',body:{returned_items,reason,payment_method:document.getElementById('refund-payment-method').value}});PharmAPI.toast('Refund of '+PharmAPI.money(result.refund_amount)+' recorded. Returned medicines are quarantined.','success');closeSaleEditor();await load();await loadQuarantine();}
+  catch(e){PharmAPI.toast(e.message,'error')}
+  finally{button.disabled=false;button.textContent='Save sale changes'}
+  return;
+ }
+ if(!items.length)return PharmAPI.toast('An exchange must retain or add at least one sale item.','error');
  const button=document.getElementById('save-edit-sale');button.disabled=true;button.textContent='Saving…';
  try{await PharmAPI.api('/api/sales/'+encodeURIComponent(editSale.id),{method:'PATCH',body:{items,returned_items,reason}});PharmAPI.toast('Sale updated. Returned items are held for inspection.','success');closeSaleEditor();await load();}
  catch(e){PharmAPI.toast(e.message,'error')}
