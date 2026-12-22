@@ -20,10 +20,26 @@ const allowedOrigins = (process.env.FRONTEND_URL || '')
 
 app.use(cors({
   origin(origin, callback) {
-    // Permit non-browser clients (curl, server-to-server) and configured frontends.
-    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+    // Requests without an Origin header (for example, server-to-server clients) are allowed.
+    if (!origin) return callback(null, true);
+
+    // Browser requests must match an explicitly configured frontend origin.
+    // Local development origins are allowed only outside production.
+    let isLocalDevelopmentOrigin = false;
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        const parsedOrigin = new URL(origin);
+        isLocalDevelopmentOrigin = ['localhost', '127.0.0.1'].includes(parsedOrigin.hostname);
+      } catch (_) {
+        // Invalid Origin values are rejected below.
+      }
+    }
+
+    if (allowedOrigins.includes(origin) || isLocalDevelopmentOrigin) {
       return callback(null, true);
     }
+
+    // Fail closed if FRONTEND_URL is missing, incorrect, or set to a wildcard.
     return callback(new Error('Origin is not allowed by CORS'));
   },
   credentials: true
