@@ -6,6 +6,10 @@ const { requireAuth, allowRoles } = require('../middleware/auth');
 
 const router = express.Router();
 
+// The ExtolPharmacy owner account is the immutable root authority.
+const SUPER_ADMIN_EMAIL = 'extolpharmacy@gmail.com';
+const isSuperAdmin = user => String(user?.email || '').toLowerCase() === SUPER_ADMIN_EMAIL;
+
 function createToken(user) {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not configured');
   return jwt.sign(
@@ -111,6 +115,9 @@ router.patch('/users/:id', requireAuth, allowRoles('administrator'), async (req,
     if (!validRoles.includes(role) || !validStatuses.includes(status)) {
       return res.status(400).json({ error: 'A valid role and account status are required.' });
     }
+    if (role === 'administrator' && !isSuperAdmin(req.user)) {
+      return res.status(403).json({ error: 'Only the ExtolPharmacy super administrator can appoint or approve another administrator.' });
+    }
     if (req.params.id === req.user.id && (status !== 'approved' || role !== 'administrator')) {
       return res.status(400).json({ error: 'You cannot remove your own administrator access or suspend your own account.' });
     }
@@ -143,47 +150,24 @@ router.patch('/users/:id', requireAuth, allowRoles('administrator'), async (req,
 
 router.delete('/users/:id', requireAuth, allowRoles('administrator'), async (req, res, next) => {
   try {
+    const superAdmin = isSuperAdmin(req.user);
     if (req.params.id === req.user.id) {
-      return res.status(400).json({ error: 'You cannot delete your own administrator account.' });
+      return res.status(400).json({ error: 'The ExtolPharmacy owner account cannot delete itself. This safeguard prevents permanent loss of the root administrator.' });
     }
-    const current = await query(
-      'SELECT id, role, status FROM users WHERE id = $1',
-      [req.params.id]
-    );
+    const current = await query('SELECT id, full_name, email, role, status FROM users WHERE id = $1', [req.params.id]);
     if (!current.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
-
-    if (current.rows[0].role === 'administrator' && current.rows[0].status === 'approved') {
-      const count = await query(
-        `SELECT COUNT(*)::int AS total FROM users
-          WHERE role = 'administrator' AND status = 'approved' AND id <> $1`,
-        [req.params.id]
-      );
-      if (count.rows[0].total < 1) {
-        return res.status(409).json({ error: 'You cannot delete the last approved administrator account.' });
-      }
+    if (current.rows[0].role === 'administrator' && !superAdmin) {
+      return res.status(403).json({ error: 'Only the ExtolPharmacy super administrator can delete another administrator.' });
     }
-
-    const history = await query(
-      'SELECT COUNT(*)::int AS total FROM sales WHERE cashier_id = $1',
-      [req.params.id]
-    );
-    if (history.rows[0].total > 0) {
-      return res.status(409).json({
-        error: 'This account is linked to historical sales and cannot be permanently deleted. Suspend the account instead to prevent future access while preserving the sales audit trail.'
-      });
+    if (current.rows[0].email.toLowerCase() === SUPER_ADMIN_EMAIL) {
+      return res.status(403).json({ error: 'The ExtolPharmacy super administrator account is protected.' });
     }
-
-    const deleted = await query(
-      'DELETE FROM users WHERE id = $1 RETURNING id, full_name, email',
-      [req.params.id]
-    );
+    const deleted = await query('DELETE FROM users WHERE id = $1 RETURNING id, full_name, email, role', [req.params.id]);
     if (!deleted.rowCount) return res.status(404).json({ error: 'Staff account not found.' });
-    return res.json({ success: true, deleted_user: deleted.rows[0] });
+    return res.json({ success: true, deleted_user: deleted.rows[0], message: 'Account deleted. Historical transactions have been retained with the former staff reference cleared.' });
   } catch (error) {
-    if (error.code === '23503') {
-      return res.status(409).json({
-        error: 'This account is referenced by historical records and cannot be permanently deleted. Suspend the account instead to preserve the audit trail.'
-      });
+    if (error.code === '23503' || error.code === '23502') {
+      return res.status(409).json({ error: 'The database still has a required reference to this account. Apply the account-deletion migration before deleting accounts with linked records.' });
     }
     return next(error);
   }
