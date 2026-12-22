@@ -48,10 +48,11 @@ router.get('/', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, r
          LEFT JOIN sale_items si ON si.sale_id = s.id
          LEFT JOIN drugs d ON d.id = si.drug_id
          LEFT JOIN drug_batches b ON b.id = si.batch_id
+        WHERE ($3::uuid IS NULL OR s.cashier_id = $3)
         GROUP BY s.id, p.full_name, u.full_name, pay.amount_paid
         ORDER BY s.created_at DESC
         LIMIT $1 OFFSET $2`,
-      [limit, offset]
+      [limit, offset, req.user.role === 'cashier' ? req.user.id : null]
     );
     return res.json({ sales: result.rows, limit, offset });
   } catch (error) {
