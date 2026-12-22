@@ -47,12 +47,46 @@ let recentSales=[], editSale=null, inventoryForEdit=[];
 const saleModal=document.getElementById('edit-sale-modal');
 const currentUser=PharmAPI.currentUser()||{};
 const isOwner=String(currentUser.email||'').toLowerCase()==='extolpharmacy@gmail.com';
-async function load(){try{const [r,s]=await Promise.all([PharmAPI.api('/api/reports/summary'),PharmAPI.api('/api/sales?limit=7')]);const x=r.summary;document.getElementById('today-revenue').textContent=PharmAPI.money(x.today.revenue);document.getElementById('today-count').textContent=x.today.transactions+' transactions today';document.getElementById('month-revenue').textContent=PharmAPI.money(x.this_month.revenue);document.getElementById('month-count').textContent=x.this_month.transactions+' transactions this month';document.getElementById('drug-count').textContent=x.inventory.drug_count;document.getElementById('stock-units').textContent=Number(x.inventory.total_base_units).toLocaleString()+' available base units';document.getElementById('stock-alerts').textContent=x.alerts.low_stock_drugs;document.getElementById('month-procurement').textContent=PharmAPI.money(x.procurement_this_month?.spend);document.getElementById('month-supplier-paid').textContent=PharmAPI.money(x.supplier_payments_this_month?.cash_paid);document.getElementById('month-other-income').textContent=PharmAPI.money(x.other_financials_this_month?.other_income);document.getElementById('month-other-expenses').textContent=PharmAPI.money(x.other_financials_this_month?.other_expenses);document.getElementById('month-gross-profit').textContent=PharmAPI.money(x.known_gross_profit_this_month?.known_gross_profit);document.getElementById('gross-profit-coverage').textContent=(x.known_gross_profit_this_month?.costed_lines||0)+' of '+(x.known_gross_profit_this_month?.lines||0)+' sale lines have saved cost prices';
-document.getElementById('low-stock-count').textContent=x.alerts.low_stock_drugs;document.getElementById('expiry-count').textContent=x.alerts.drugs_with_expiring_batches;document.getElementById('expired-note').textContent=Number(x.alerts.expired_base_units||0).toLocaleString()+' expired base units require attention.';
-recentSales=s.sales||[];
-document.getElementById('recent-sales').innerHTML=recentSales.length?recentSales.map(v=>{const allowed=isOwner||v.cashier_id===currentUser.id;return `<tr><td class="mono">${v.receipt_number}</td><td>${v.patient_name||'Walk-in'}</td><td>${v.cashier_name||'Former staff account'}</td><td>${v.payment_method}</td><td>${PharmAPI.money(v.total_amount)}</td><td>${fmtDate(v.created_at)}</td><td>${allowed?`<button class="btn" type="button" data-edit-sale="${v.id}">Edit sale</button>`: '<span class="muted small">—</span>'}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty-state">No sales recorded yet.</td></tr>';
-document.querySelectorAll('[data-edit-sale]').forEach(b=>b.onclick=()=>openSaleEditor(b.dataset.editSale));
-lucide.createIcons();}catch(e){PharmAPI.toast(e.message,'error')}}
+async function load(){
+ try {
+  const [salesResult,summaryResult]=await Promise.allSettled([
+   PharmAPI.api('/api/sales?limit=7'), PharmAPI.api('/api/reports/summary')
+  ]);
+  if(salesResult.status==='fulfilled'){
+   recentSales=salesResult.value.sales||[];
+   document.getElementById('recent-sales').innerHTML=recentSales.length?recentSales.map(v=>{
+    const allowed=isOwner||String(v.cashier_id||'')===String(currentUser.id||'');
+    return `<tr><td class="mono">${v.receipt_number}</td><td>${v.patient_name||'Walk-in'}</td><td>${v.cashier_name||'Former staff account'}</td><td>${v.payment_method}</td><td>${PharmAPI.money(v.total_amount)}</td><td>${fmtDate(v.created_at)}</td><td>${allowed?`<button class="btn" type="button" data-edit-sale="${v.id}">Edit sale</button>`:'<span class="muted small">—</span>'}</td></tr>`
+   }).join(''):'<tr><td colspan="7" class="empty-state">No sales recorded yet.</td></tr>';
+   document.querySelectorAll('[data-edit-sale]').forEach(b=>b.onclick=()=>openSaleEditor(b.dataset.editSale));
+  } else {
+   document.getElementById('recent-sales').innerHTML=`<tr><td colspan="7" class="empty-state">${salesResult.reason?.message||'Unable to load recent sales.'}</td></tr>`;
+  }
+  if(summaryResult.status==='fulfilled'){
+   const x=summaryResult.value.summary;
+   document.getElementById('today-revenue').textContent=PharmAPI.money(x.today.revenue);
+   document.getElementById('today-count').textContent=x.today.transactions+' transactions today';
+   document.getElementById('month-revenue').textContent=PharmAPI.money(x.this_month.revenue);
+   document.getElementById('month-count').textContent=x.this_month.transactions+' transactions this month';
+   document.getElementById('drug-count').textContent=x.inventory.drug_count;
+   document.getElementById('stock-units').textContent=Number(x.inventory.total_base_units).toLocaleString()+' available base units';
+   document.getElementById('stock-alerts').textContent=x.alerts.low_stock_drugs;
+   document.getElementById('month-procurement').textContent=PharmAPI.money(x.procurement_this_month?.spend);
+   document.getElementById('month-supplier-paid').textContent=PharmAPI.money(x.supplier_payments_this_month?.cash_paid);
+   document.getElementById('month-other-income').textContent=PharmAPI.money(x.other_financials_this_month?.other_income);
+   document.getElementById('month-other-expenses').textContent=PharmAPI.money(x.other_financials_this_month?.other_expenses);
+   document.getElementById('month-gross-profit').textContent=PharmAPI.money(x.known_gross_profit_this_month?.known_gross_profit);
+   document.getElementById('gross-profit-coverage').textContent=(x.known_gross_profit_this_month?.costed_lines||0)+' of '+(x.known_gross_profit_this_month?.lines||0)+' sale lines have saved cost prices';
+   document.getElementById('low-stock-count').textContent=x.alerts.low_stock_drugs;
+   document.getElementById('expiry-count').textContent=x.alerts.drugs_with_expiring_batches;
+   document.getElementById('expired-note').textContent=Number(x.alerts.expired_base_units||0).toLocaleString()+' expired base units require attention.';
+  } else {
+   document.getElementById('today-count').textContent='Summary not available for this role';
+   document.getElementById('month-count').textContent='Summary not available for this role';
+  }
+  lucide.createIcons();
+ } catch(e){PharmAPI.toast(e.message,'error')}
+}
 async function openSaleEditor(id){
  editSale=recentSales.find(x=>x.id===id);if(!editSale)return;
  try{if(!inventoryForEdit.length){const r=await PharmAPI.api('/api/inventory');inventoryForEdit=r.inventory||[];}
