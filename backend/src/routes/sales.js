@@ -26,7 +26,7 @@ router.get('/', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, r
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '50', 10), 1), 200);
     const offset = Math.max(Number.parseInt(req.query.offset || '0', 10), 0);
     const result = await query(
-      `SELECT s.*, p.full_name AS patient_name, u.full_name AS cashier_name,
+      `SELECT s.*, p.full_name AS patient_name, COALESCE(u.full_name, s.cashier_name, 'Former staff account') AS cashier_name,
               COALESCE(json_agg(json_build_object(
                 'id', si.id, 'drug_id', si.drug_id,
                 'drug_name', COALESCE(d.brand_name, d.generic_name),
@@ -44,7 +44,7 @@ router.get('/', allowRoles('pharmacist', 'cashier', 'accountant'), async (req, r
            SELECT SUM(amount) AS amount_paid FROM sale_payments WHERE sale_id = s.id
          ) pay ON TRUE
          LEFT JOIN patients p ON p.id = s.patient_id
-         JOIN users u ON u.id = s.cashier_id
+         LEFT JOIN users u ON u.id = s.cashier_id
          LEFT JOIN sale_items si ON si.sale_id = s.id
          LEFT JOIN drugs d ON d.id = si.drug_id
          LEFT JOIN drug_batches b ON b.id = si.batch_id
@@ -73,9 +73,9 @@ router.post('/', allowRoles('pharmacist', 'cashier'), async (req, res, next) => 
     await client.query('BEGIN');
     const receiptNumber = `EXT-${Date.now()}-${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`;
     const saleResult = await client.query(
-      `INSERT INTO sales (receipt_number, patient_id, cashier_id, payment_method, total_amount)
-       VALUES ($1, $2, $3, $4, 0) RETURNING *`,
-      [receiptNumber, patient_id, req.user.id, payment_method.trim()]
+      `INSERT INTO sales (receipt_number, patient_id, cashier_id, cashier_name, payment_method, total_amount)
+       VALUES ($1, $2, $3, $4, $5, 0) RETURNING *`,
+      [receiptNumber, patient_id, req.user.id, req.user.full_name, payment_method.trim()]
     );
     const sale = saleResult.rows[0];
     let total = 0;
