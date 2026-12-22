@@ -21,7 +21,8 @@
  let settings={};
  const setForm=(form,data)=>Object.entries(data||{}).forEach(([k,v])=>{const el=form.elements.namedItem(k);if(el&&v!==null&&v!==undefined)el.value=v});
  const formData=form=>Object.fromEntries([...new FormData(form).entries()].map(([k,v])=>[k,v===''?null:(['low_stock_threshold','expiry_alert_days'].includes(k)?Number(v):v)]));
- const isAdmin=PharmAPI.currentUser()?.role==='administrator';
+ const currentUser=PharmAPI.currentUser();
+ const isAdmin=currentUser?.role==='administrator'||String(currentUser?.email||'').toLowerCase()==='extolpharmacy@gmail.com';
  if(!isAdmin){const staffTab=$('[data-tab="staff"]');if(staffTab)staffTab.hidden=true;$('#staff-panel').hidden=true;}
  function tab(name){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));['facility','operations','staff'].forEach(k=>$('#'+k+'-panel').hidden=k!==name);if(name==='staff'&&isAdmin)loadStaff();}
  async function loadSettings(){try{const data=await PharmAPI.api('/api/settings');settings=data.settings||data.data||data;setForm($('#facility-form'),settings);setForm($('#operations-form'),settings);$('#settings-status').textContent='Settings loaded from the API.'}catch(e){$('#settings-status').textContent=`Settings could not be loaded: ${e.message}`;PharmAPI.toast(e.message,'error')}}
