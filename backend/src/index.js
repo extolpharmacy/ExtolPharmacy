@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const { securityHeaders } = require('./middleware/security');
 
 const authRoutes = require('./routes/auth');
 const inventoryRoutes = require('./routes/inventory');
@@ -12,6 +13,12 @@ const reportsRoutes = require('./routes/reports');
 const financeRoutes = require('./routes/finance');
 
 const app = express();
+
+// Render terminates HTTPS at its proxy. Trust only the nearest proxy so
+// Express can identify client IPs correctly for authentication rate limits.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
+app.use(securityHeaders);
 
 const allowedOrigins = (process.env.FRONTEND_URL || '')
   .split(',')
