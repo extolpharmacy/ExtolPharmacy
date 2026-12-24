@@ -2,7 +2,6 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
 const { query } = require('../db');
 const { requireAuth, allowRoles } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/security');
@@ -34,24 +33,47 @@ const passwordResetSubmitRateLimit = createRateLimiter({
   message: 'Too many password reset attempts. Please wait and try again.'
 });
 
-function getMailTransport() {
-  const gmailUser = process.env.GMAIL_USER || 'extolpharmacy@gmail.com';
-  const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
-  if (!gmailAppPassword) throw new Error('GMAIL_APP_PASSWORD is not configured');
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: gmailUser, pass: gmailAppPassword },
-    // Fail promptly when Render cannot reach Gmail instead of holding the
-    // password-reset request open for several minutes.
-    connectionTimeout: 12000,
-    greetingTimeout: 12000,
-    socketTimeout: 20000,
-    dnsTimeout: 10000,
-    logger: false,
-    debug: false
-  });
-}
+async function sendPasswordResetEmail({ to, fullName, resetUrl }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  const replyTo = process.env.RESEND_REPLY_TO || undefined;
 
+  if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
+  if (!from || !/^.+<[^<>]+>$|^[^<>\\s]+@[^<>\\s]+$/.test(from)) {
+    throw new Error('RESEND_FROM_EMAIL is missing or invalid');
+  }
+
+  const safeName = String(fullName || 'there').replace(/[&<>"]/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
+  }[c]));
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json'
+    },
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      from,
+      to: [to],
+      ...(replyTo ? { reply_to: replyTo } : {}),
+      subject: 'Reset your ExtolPharmacy password',
+      text: `Hello ${fullName || 'there'},\n\nWe received a request to reset your ExtolPharmacy password. Use this link within 30 minutes:\n${resetUrl}\n\nIf you did not request this, you can ignore this email. Your password will remain unchanged.\n\nExtolPharmacy`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0f172a"><h2 style="color:#0f766e">ExtolPharmacy</h2><p>Hello ${safeName},</p><p>We received a request to reset your password. This link expires in <strong>30 minutes</strong>.</p><p><a href="${resetUrl}" style="display:inline-block;background:#0f766e;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, ignore this email. Your password will remain unchanged.</p><p>ExtolPharmacy</p></div>`
+    })
+  });
+
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.message || result.error || 'Resend rejected the email request');
+    error.status = response.status;
+    error.name = result.name || 'ResendApiError';
+    throw error;
+  }
+  if (!result.id) throw new Error('Resend did not return an email ID');
+  return result.id;
+}
 // The ExtolPharmacy owner account is the immutable root authority.
 const SUPER_ADMIN_EMAIL = 'extolpharmacy@gmail.com';
 const isSuperAdmin = user => String(user?.email || '').toLowerCase() === SUPER_ADMIN_EMAIL;
@@ -161,22 +183,20 @@ router.post('/forgot-password', passwordResetRateLimit, async (req, res) => {
       throw new Error('FRONTEND_URL must contain the public HTTPS frontend URL');
     }
     const resetUrl = frontendUrl + '/reset-password.html?token=' + encodeURIComponent(token);
-    const transporter = getMailTransport();
-    await transporter.sendMail({
-      from: { name: 'ExtolPharmacy', address: process.env.GMAIL_USER || 'extolpharmacy@gmail.com' },
+    const emailId = await sendPasswordResetEmail({
       to: user.email,
-      subject: 'Reset your ExtolPharmacy password',
-      text: `Hello ${user.full_name},\\n\\nWe received a request to reset your ExtolPharmacy password. Use this link within 30 minutes:\\n${resetUrl}\\n\\nIf you did not request this, you can ignore this email. Your password will remain unchanged.\\n\\nExtolPharmacy`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#0f172a"><h2 style="color:#0f766e">ExtolPharmacy</h2><p>Hello ${String(user.full_name).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))},</p><p>We received a request to reset your password. This link expires in <strong>30 minutes</strong>.</p><p><a href="${resetUrl}" style="display:inline-block;background:#0f766e;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">Reset password</a></p><p>If you did not request this, ignore this email. Your password will remain unchanged.</p><p>ExtolPharmacy</p></div>`
+      fullName: user.full_name,
+      resetUrl
     });
+    console.info('Password reset email accepted by Resend:', { emailId });
 
     return res.json({ message: responseMessage });
   } catch (error) {
-    // Keep the detailed SMTP code/message in Render logs for diagnosis.
+    // Log provider diagnostics without exposing credentials or reset tokens.
     console.error('Password reset email failed:', {
-      code: error.code || null,
-      command: error.command || null,
-      responseCode: error.responseCode || null,
+      provider: 'Resend',
+      status: error.status || null,
+      name: error.name || null,
       message: error.message
     });
     return res.status(503).json({
