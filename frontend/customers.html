@@ -68,7 +68,7 @@
   let editingPatientId = null;
   const listFrom = data => Array.isArray(data) ? data : (data.customers || data.patients || data.items || data.data || []);
   const money = value => new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(Number(value||0));
-  function renderSale(ev){
+  function renderSale(ev,index){
     const items = Array.isArray(ev.items) ? ev.items : [];
     const rows = items.length ? items.map(item=>`<tr>
       <td><b>${esc(item.drug_name || item.brand_name || item.generic_name || 'Medicine')}</b>
@@ -88,7 +88,7 @@
         <span class="pill pill-slate">${money(ev.total_amount)}</span>
       </summary>
       <div class="sale-detail-content">
-        <div class="sale-detail-head"><b>Receipt information</b><span class="pill pill-slate">${esc(ev.payment_method || 'Payment not recorded')}</span></div>
+        <div class="sale-detail-head"><b>Receipt information</b><div class="flex gap-2 items-center"><span class="pill pill-slate">${esc(ev.payment_method || 'Payment not recorded')}</span><button class="btn" type="button" data-print-customer-sale="${index}"><i data-lucide="printer"></i> Print receipt</button></div></div>
         <div class="sale-meta">${ev.cashier_name?`<span>Cashier: ${esc(ev.cashier_name)}</span>`:''}${ev.created_at?`<span>${esc(new Date(ev.created_at).toLocaleString())}</span>`:''}</div>
         <div class="table-wrap"><table class="sale-items"><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="sale-total"><span>Sale total</span><span>${money(ev.total_amount)}</span></div>
@@ -102,13 +102,14 @@
       </div>
     </details>`;
   }
-  function renderTimelineEvent(ev){
+  let currentTimelineEvents=[];
+  function renderTimelineEvent(ev,index){
     const isSale = String(ev.type||ev.event_type||'').toLowerCase()==='sale';
     const heading = isSale ? 'Sale' : (ev.title||ev.type||ev.event_type||'Patient activity');
     const date = ev.created_at||ev.date;
     const description = ev.description||ev.notes||ev.clinical_notes||ev.medication_details||ev.details;
     return `<div class="timeline-item"><div class="flex justify-between gap-3"><b>${esc(heading)}</b><span class="muted small">${date?esc(new Date(date).toLocaleString()):''}</span></div>
-      ${isSale ? renderSale(ev) : `<p class="muted text-xs mt-2 whitespace-pre-wrap">${esc(description||'No additional details')}</p>`}
+      ${isSale ? renderSale(ev,index) : `<p class="muted text-xs mt-2 whitespace-pre-wrap">${esc(description||'No additional details')}</p>`}
       ${ev.status?`<span class="pill pill-slate mt-2">${esc(ev.status)}</span>`:''}</div>`;
   }
   function openModal(patient = null){
@@ -161,6 +162,7 @@
     try{
       const result = await PharmAPI.api(`/api/customers/${encodeURIComponent(id)}/timeline`);
       const events = Array.isArray(result)?result:(result.timeline||result.events||result.items||[]);
+      currentTimelineEvents=events;
       const profile = result.customer || result.patient || p || {};
       const allergies = profile.allergies || p?.allergies || 'None recorded';
       const conditions = profile.chronic_conditions || p?.chronic_conditions || 'None recorded';
@@ -171,7 +173,7 @@
           <div><div class="stat-label">Chronic conditions</div><b>${esc(conditions)}</b></div>
           <div><div class="stat-label">Date of birth</div><b>${profile.date_of_birth?esc(new Date(profile.date_of_birth).toLocaleDateString()):'—'}</b></div>
         </div></div><div class="card-title mb-4">Clinical activity</div>
-        ${events.length?events.map(renderTimelineEvent).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
+        ${events.length?events.map((ev,index)=>renderTimelineEvent(ev,index)).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
     }catch(e){ $('#drawer-content').innerHTML=`<div class="alert">${esc(e.message)}</div>`; }
   }
   $('#add-patient').addEventListener('click', () => openModal());
@@ -199,6 +201,21 @@
     }
   });
   $('#search').addEventListener('input',render);
+  $('#drawer-content').addEventListener('click',e=>{
+    const button=e.target.closest('[data-print-customer-sale]');
+    if(!button)return;
+    const sale=currentTimelineEvents[Number(button.dataset.printCustomerSale)];
+    if(!sale)return PharmAPI.toast('Sale details are no longer available. Refresh the timeline.','error');
+    const items=Array.isArray(sale.items)?sale.items:[];
+    const rows=items.map(item=>'<tr><td>'+esc(item.drug_name||item.brand_name||item.generic_name||'Medicine')+'</td><td>'+esc(item.quantity??'—')+' '+esc(item.quantity_unit||'unit')+'</td><td>'+money(item.unit_price)+'</td><td>'+money(item.subtotal)+'</td></tr>').join('');
+    const payments=Array.isArray(sale.payments)?sale.payments:[];
+    const paymentRows=payments.map(p=>'<tr><td>'+esc(p.created_at?new Date(p.created_at).toLocaleString():'—')+'</td><td>'+esc(p.payment_method||'—')+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.received_by_name||'Staff')+'</td></tr>').join('');
+    const w=window.open('','_blank','width=480,height=720');
+    if(!w)return PharmAPI.toast('Allow pop-ups to print receipts.','error');
+    const patient=patients.find(p=>String(p.id)===String(currentTimelinePatientId));
+    const html='<!doctype html><html><head><title>ExtolPharmacy Receipt</title><style>body{font:13px Arial;padding:22px;color:#111}h2{text-align:center;margin-bottom:4px}.muted{text-align:center;color:#555;font-size:11px}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{padding:7px 4px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.amount{text-align:right;font-weight:bold;font-size:17px;margin-top:15px}.meta p{margin:6px 0}</style></head><body><h2>ExtolPharmacy</h2><div class="muted">Sales receipt</div><div class="meta"><p><b>Receipt:</b> '+esc(sale.receipt_number||'—')+'</p><p><b>Customer:</b> '+esc(patient?.full_name||'Patient')+'</p><p><b>Date:</b> '+esc(sale.created_at?new Date(sale.created_at).toLocaleString():'—')+'</p><p><b>Cashier:</b> '+esc(sale.cashier_name||'—')+'</p><p><b>Payment method:</b> '+esc(sale.payment_method||'—')+'</p></div><table><thead><tr><th>Medicine</th><th>Qty</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>'+rows+'</tbody></table><p class="amount">Total: '+money(sale.total_amount)+'</p><p>Paid: '+money(sale.amount_paid)+' &nbsp; Balance: '+money(sale.balance_due)+'</p>'+(paymentRows?'<h3>Payment history</h3><table><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Received by</th></tr></thead><tbody>'+paymentRows+'</tbody></table>':'')+'<p class="muted">Thank you for patronising ExtolPharmacy.</p><script>window.onload=function(){window.print()}<\\/script></body></html>';
+    w.document.write(html);w.document.close();
+  });
   $('#drawer-content').addEventListener('submit',async e=>{
     const form=e.target.closest('[data-sale-payment]');
     if(!form)return;
