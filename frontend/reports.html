@@ -8,7 +8,7 @@
 :root[data-theme="dark"] .financial-metric{background:#172438}:root[data-theme="dark"] .financial-detail{background:transparent}
 
 :root[data-theme="dark"] .report-table th{background:#172438;color:#A7B6CA}:root[data-theme="dark"] .report-table td{color:#D6E0ED}:root[data-theme="dark"] .bar.spend{background:#52647C}
-@media print{.sidebar,.topbar,.toolbar,.section-filter,.page-heading button,#export,#print-report{display:none!important}.main-area{margin:0!important}.page-content{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none!important}.table-scroll{overflow:visible!important}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px}.bar-chart{height:180px}}
+@media print{.sidebar,.topbar,.toolbar,.section-filter,[data-print-section],#print-report-sales,.page-heading button,#export,#print-report{display:none!important}.main-area{margin:0!important}.page-content{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none!important}.table-scroll{overflow:visible!important}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px}.bar-chart{height:180px}}
 </style></head><body>
 <div id="page-content">
 <div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><div class="flex gap-2"><button class="btn" id="print-report"><i data-lucide="printer"></i>Print / Save PDF</button><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div></div>
@@ -156,7 +156,7 @@
  async function load(){
   if($('#from').value>$('#to').value){PharmAPI.toast('The start date must be before the end date.','error');return}
   $('#apply').disabled=true;
-  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value)+'&cashier_id='+encodeURIComponent($('#cashier-filter').value)+'&payment_method='+encodeURIComponent($('#payment-filter').value);const d=await PharmAPI.api('/api/reports/advanced'+q);populateFilters(d.filters||{});render(d)}
+  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value)+'&cashier_id='+encodeURIComponent($('#cashier-filter').value)+'&payment_method='+encodeURIComponent($('#payment-filter').value);const d=await PharmAPI.api('/api/reports/advanced'+q);populateFilters(d.filters||{});render(d);$('#rs-from').value=$('#from').value;$('#rs-to').value=$('#to').value;await loadRecentSales()}
   catch(e){PharmAPI.toast(e.message,'error')}
   finally{$('#apply').disabled=false}
  }
