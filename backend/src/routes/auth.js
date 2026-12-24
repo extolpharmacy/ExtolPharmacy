@@ -40,7 +40,15 @@ function getMailTransport() {
   if (!gmailAppPassword) throw new Error('GMAIL_APP_PASSWORD is not configured');
   return nodemailer.createTransport({
     service: 'gmail',
-    auth: { user: gmailUser, pass: gmailAppPassword }
+    auth: { user: gmailUser, pass: gmailAppPassword },
+    // Fail promptly when Render cannot reach Gmail instead of holding the
+    // password-reset request open for several minutes.
+    connectionTimeout: 12000,
+    greetingTimeout: 12000,
+    socketTimeout: 20000,
+    dnsTimeout: 10000,
+    logger: false,
+    debug: false
   });
 }
 
@@ -164,8 +172,16 @@ router.post('/forgot-password', passwordResetRateLimit, async (req, res) => {
 
     return res.json({ message: responseMessage });
   } catch (error) {
-    console.error('Password reset email failed:', error.message);
-    return res.status(500).json({ error: 'We could not send the reset email right now. Please try again later or contact the administrator.' });
+    // Keep the detailed SMTP code/message in Render logs for diagnosis.
+    console.error('Password reset email failed:', {
+      code: error.code || null,
+      command: error.command || null,
+      responseCode: error.responseCode || null,
+      message: error.message
+    });
+    return res.status(503).json({
+      error: 'The email service is temporarily unavailable. Please try again shortly or contact the administrator.'
+    });
   }
 });
 
