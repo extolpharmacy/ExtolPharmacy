@@ -157,7 +157,7 @@
  async function load(){
   if($('#from').value>$('#to').value){PharmAPI.toast('The start date must be before the end date.','error');return}
   $('#apply').disabled=true;
-  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value)+'&cashier_id='+encodeURIComponent($('#cashier-filter').value)+'&payment_method='+encodeURIComponent($('#payment-filter').value);const d=await PharmAPI.api('/api/reports/advanced'+q);populateFilters(d.filters||{});render(d);$('#rs-from').value=$('#from').value;$('#rs-to').value=$('#to').value;await loadRecentSales()}
+  try{const q='?from='+encodeURIComponent($('#from').value)+'&to='+encodeURIComponent($('#to').value)+'&cashier_id='+encodeURIComponent($('#cashier-filter').value)+'&payment_method='+encodeURIComponent($('#payment-filter').value);const d=await PharmAPI.api('/api/reports/advanced'+q);populateFilters(d.filters||{});render(d);$('#cashier-from').value=$('#from').value;$('#cashier-to').value=$('#to').value;$('#top-from').value=$('#from').value;$('#top-to').value=$('#to').value;$('#rs-from').value=$('#from').value;$('#rs-to').value=$('#to').value;await loadRecentSales()}
   catch(e){PharmAPI.toast(e.message,'error')}
   finally{$('#apply').disabled=false}
  }
