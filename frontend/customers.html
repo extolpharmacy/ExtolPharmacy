@@ -172,7 +172,7 @@
           <div><div class="stat-label">Phone</div><b>${esc(profile.phone||p?.phone||'—')}</b></div>
           <div><div class="stat-label">Chronic conditions</div><b>${esc(conditions)}</b></div>
           <div><div class="stat-label">Date of birth</div><b>${profile.date_of_birth?esc(new Date(profile.date_of_birth).toLocaleDateString()):'—'}</b></div>
-        </div></div><div class="card-title mb-4">Clinical activity</div>
+        </div></div><div class="flex justify-between items-center gap-3 flex-wrap mb-4"><div class="card-title">Clinical activity</div><button class="btn btn-primary" type="button" data-print-customer-sales><i data-lucide="printer"></i> Print entire sales record</button></div>
         ${events.length?events.map((ev,index)=>renderTimelineEvent(ev,index)).join(''):'<div class="empty-state">No clinical timeline events have been recorded.</div>'}`;
     }catch(e){ $('#drawer-content').innerHTML=`<div class="alert">${esc(e.message)}</div>`; }
   }
@@ -202,6 +202,24 @@
   });
   $('#search').addEventListener('input',render);
   $('#drawer-content').addEventListener('click',e=>{
+    const printAllButton=e.target.closest('[data-print-customer-sales]');
+    if(printAllButton){
+      const sales=currentTimelineEvents.filter(ev=>String(ev.type||ev.event_type||'').toLowerCase()==='sale');
+      if(!sales.length)return PharmAPI.toast('There are no sales in this customer timeline to print.','error');
+      const patient=patients.find(p=>String(p.id)===String(currentTimelinePatientId));
+      const saleSections=sales.map((sale,index)=>{
+        const items=Array.isArray(sale.items)?sale.items:[];
+        const rows=items.map(item=>'<tr><td>'+esc(item.drug_name||item.brand_name||item.generic_name||'Medicine')+'</td><td>'+esc(item.quantity??'—')+' '+esc(item.quantity_unit||'unit')+'</td><td>'+money(item.unit_price)+'</td><td>'+money(item.subtotal)+'</td></tr>').join('');
+        const payments=Array.isArray(sale.payments)?sale.payments:[];
+        const paymentRows=payments.map(p=>'<tr><td>'+esc(p.created_at?new Date(p.created_at).toLocaleString():'—')+'</td><td>'+esc(p.payment_method||'—')+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.received_by_name||'Staff')+'</td></tr>').join('');
+        return '<section class="sale"><h3>Sale '+(index+1)+' — '+esc(sale.receipt_number||'Receipt unavailable')+'</h3><p><b>Date:</b> '+esc(sale.created_at?new Date(sale.created_at).toLocaleString():'—')+' &nbsp; <b>Cashier:</b> '+esc(sale.cashier_name||'—')+' &nbsp; <b>Method:</b> '+esc(sale.payment_method||'—')+'</p><table><thead><tr><th>Medicine</th><th>Quantity</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>'+(rows||'<tr><td colspan="4">No item details available.</td></tr>')+'</tbody></table><p class="totals"><b>Total:</b> '+money(sale.total_amount)+' &nbsp; <b>Paid:</b> '+money(sale.amount_paid)+' &nbsp; <b>Outstanding:</b> '+money(sale.balance_due)+'</p>'+(paymentRows?'<h4>Payment history</h4><table><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Received by</th></tr></thead><tbody>'+paymentRows+'</tbody></table>':'')+'</section>';
+      }).join('');
+      const w=window.open('','_blank','width=900,height=900');
+      if(!w)return PharmAPI.toast('Allow pop-ups to print the customer sales record.','error');
+      const html='<!doctype html><html><head><title>Customer Sales Record - ExtolPharmacy</title><style>body{font:12px Arial;padding:24px;color:#111}h1{text-align:center;margin:0 0 4px}.subtitle{text-align:center;color:#555;margin-bottom:22px}.sale{page-break-inside:avoid;border-top:2px solid #ddd;padding-top:12px;margin-top:20px}.sale h3{font-size:14px;margin:0 0 8px}.sale p{margin:7px 0}table{width:100%;border-collapse:collapse;margin:10px 0 14px}th,td{padding:7px 5px;border-bottom:1px solid #ddd;text-align:left;font-size:11px}.totals{font-size:12px;margin:10px 0}@media print{body{padding:0}.sale{break-inside:avoid}}</style></head><body><h1>ExtolPharmacy</h1><div class="subtitle">Complete Customer Sales Record</div><p><b>Customer:</b> '+esc(patient?.full_name||$('#drawer-name').textContent||'Customer')+'</p><p><b>Phone:</b> '+esc(patient?.phone||'—')+'</p><p><b>Printed:</b> '+esc(new Date().toLocaleString())+'</p><p><b>Total sales:</b> '+sales.length+'</p>'+saleSections+'<p class="subtitle">End of customer sales record</p><script>window.onload=function(){window.print()}<\\/script></body></html>';
+      w.document.write(html);w.document.close();
+      return;
+    }
     const button=e.target.closest('[data-print-customer-sale]');
     if(!button)return;
     const sale=currentTimelineEvents[Number(button.dataset.printCustomerSale)];
