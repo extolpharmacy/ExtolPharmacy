@@ -135,10 +135,11 @@
    table(section==='cashier'?'#cashier-table':'#top-table',section==='cashier'?['Cashier','Transactions','Revenue']:['Medicine','SKU','Units','Sales'],rows);
   }catch(e){PharmAPI.toast(e.message,'error')}finally{button.disabled=false;}
  }
+ async function fetchAllSales(){let all=[],offset=0;while(true){const page=await PharmAPI.api('/api/sales?limit=200&offset='+offset);const batch=page.sales||[];all.push(...batch);if(batch.length<200)break;offset+=batch.length;}return {sales:all};}
  async function loadRecentSales(){
   const from=$('#rs-from').value,to=$('#rs-to').value;
   if(!from||!to||from>to){PharmAPI.toast('Choose a valid date range for recent sales.','error');return;}
-  try{const d=await PharmAPI.api('/api/sales?limit=200');reportSales=d.sales||[];renderRecentSales();}
+  try{const d=await fetchAllSales();reportSales=d.sales||[];renderRecentSales();}
   catch(e){PharmAPI.toast(e.message,'error');}
  }
  function renderRecentSales(){
