@@ -34,10 +34,10 @@
 <div id="payment-hint" class="small muted" style="margin-top:6px">Walk-in customers must pay in full.</div>
 <button id="complete-sale" class="btn btn-primary" style="width:100%;margin-top:14px">Complete sale <i data-lucide="arrow-right"></i></button>
 </section></div>
-<div class="modal-backdrop" id="receipt-modal"><div class="modal"><div class="modal-head"><h3>Sale completed</h3><button class="icon-button" data-close="receipt-modal"><i data-lucide="x"></i></button></div><div id="receipt-content"></div><button class="btn btn-primary" style="width:100%;margin-top:16px" onclick="location.reload()">New sale</button></div></div>
+<div class="modal-backdrop" id="receipt-modal"><div class="modal"><div class="modal-head"><h3>Sale completed</h3><button class="icon-button" data-close="receipt-modal"><i data-lucide="x"></i></button></div><div id="receipt-content"></div><div class="flex gap-2" style="margin-top:16px"><button class="btn btn-primary" id="print-receipt" type="button" style="flex:1"><i data-lucide="printer"></i> Print receipt</button><button class="btn" type="button" id="new-sale" style="flex:1">New sale</button></div></div></div>
 
 </div><script src="/js/shell.js"></script><script>
-let drugs=[],patients=[],cart=[],selectedPatient=null;
+let drugs=[],patients=[],cart=[],selectedPatient=null,lastReceipt=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const patientSearch=document.getElementById('patient-search');
 const patientResults=document.getElementById('patient-results');
@@ -125,6 +125,7 @@ document.getElementById('complete-sale').onclick=async()=>{
     }});
     const r=out.receipt;
     if(!r)throw new Error(out.message||'The sale response did not include receipt details.');
+    lastReceipt={receipt:r,patient:selectedPatient,paymentMethod:document.getElementById('payment-method').value};
     document.getElementById('receipt-content').innerHTML=`
       <div class="alert" style="margin-bottom:12px"><b>Sale completed successfully.</b></div>
       <div class="mono" style="font-size:11px;color:#64748B">${esc(r.receipt_number)}</div>
@@ -142,5 +143,16 @@ document.getElementById('complete-sale').onclick=async()=>{
   }catch(e){PharmAPI.toast(e.message||'Unable to complete sale','error')}
   finally{button.disabled=false;button.innerHTML='Complete sale <i data-lucide="arrow-right"></i>';if(window.lucide)lucide.createIcons();}
 };
+function printReceipt(){
+ if(!lastReceipt)return;
+ const r=lastReceipt.receipt,patient=lastReceipt.patient,method=lastReceipt.paymentMethod;
+ const rows=(r.items||[]).map(x=>'<tr><td>'+esc(x.drug_name)+'</td><td>'+esc(x.quantity)+'</td><td style="text-align:right">'+PharmAPI.money(x.subtotal)+'</td></tr>').join('');
+ const w=window.open('','_blank','width=420,height=700');
+ if(!w){PharmAPI.toast('Allow pop-ups to print the receipt.','error');return;}
+ w.document.write('<!doctype html><html><head><title>Receipt</title><style>body{font:13px Arial;padding:18px;color:#111}h2{text-align:center}table{width:100%;border-collapse:collapse}td{padding:6px 0;border-bottom:1px solid #ddd}.total{text-align:right;font-size:18px;font-weight:bold}</style></head><body><h2>ExtolPharmacy</h2><p>Receipt: '+esc(r.receipt_number)+'</p><p>Date: '+esc(r.created_at?new Date(r.created_at).toLocaleString():new Date().toLocaleString())+'</p><p>Customer: '+esc(patient?.full_name||'Walk-in customer')+'</p><p>Cashier: '+esc(PharmAPI.currentUser()?.full_name||'Staff')+'</p><p>Payment: '+esc(method)+'</p><table><tbody>'+rows+'</tbody></table><p class="total">Total: '+PharmAPI.money(r.total_amount)+'</p><p>Paid: '+PharmAPI.money(r.amount_paid)+'</p><p>Balance: '+PharmAPI.money(r.balance_due)+'</p><p style="text-align:center">Thank you for patronising ExtolPharmacy.</p><script>window.onload=function(){window.print()}<\/script></body></html>');
+ w.document.close();
+}
+document.getElementById('print-receipt').onclick=printReceipt;
+document.getElementById('new-sale').onclick=()=>location.reload();
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.remove('open'));init();lucide.createIcons();
 </script></body></html>
