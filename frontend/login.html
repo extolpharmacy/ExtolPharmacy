@@ -63,6 +63,7 @@ form.addEventListener('submit',async e=>{
     if(mode==='register'){
       PharmAPI.toast(result.message||'Registration submitted for approval.','success');
       form.reset();
+      setLoading(false);
       tabs.find(tab=>tab.dataset.tab==='login')?.click();
       return;
     }
