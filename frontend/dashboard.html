@@ -49,6 +49,7 @@ let recentSales=[], editSale=null, inventoryForEdit=[];
 const saleModal=document.getElementById('edit-sale-modal');
 const currentUser=PharmAPI.currentUser()||{};
 const isOwner=String(currentUser.email||'').toLowerCase()==='extolpharmacy@gmail.com';
+async function fetchAllSales(){let all=[],offset=0;while(true){const page=await PharmAPI.api('/api/sales?limit=200&offset='+offset);const batch=page.sales||[];all.push(...batch);if(batch.length<200)break;offset+=batch.length;}return {sales:all};}
 function filteredRecentSales(){
  const val=id=>document.getElementById(id).value.trim();
  const customer=val('sales-customer-filter').toLowerCase(),cashier=val('sales-cashier-filter').toLowerCase(),from=val('sales-from-filter'),to=val('sales-to-filter'),time=val('sales-time-filter'),payment=val('sales-payment-filter').toLowerCase(),min=val('sales-min-filter'),max=val('sales-max-filter');
@@ -60,7 +61,7 @@ function renderRecentSales(){const rows=filteredRecentSales();document.getElemen
 async function load(){
  try {
   const [salesResult,summaryResult]=await Promise.allSettled([
-   PharmAPI.api('/api/sales?limit=200'), PharmAPI.api('/api/reports/summary')
+   fetchAllSales(), PharmAPI.api('/api/reports/summary')
   ]);
   if(salesResult.status==='fulfilled'){
    recentSales=salesResult.value.sales||[];
