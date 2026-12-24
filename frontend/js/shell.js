@@ -66,7 +66,12 @@
   document.body.innerHTML = '';
   document.body.appendChild(shell);
   document.getElementById('logout-button').addEventListener('click', () => window.PharmAPI.logout());
-  document.getElementById('menu-toggle').addEventListener('click', () => document.getElementById('sidebar').classList.toggle('open'));
+  const sidebar=document.getElementById('sidebar');
+  const menuToggle=document.getElementById('menu-toggle');
+  menuToggle.addEventListener('click', event => { event.stopPropagation(); sidebar.classList.toggle('open'); });
+  document.addEventListener('click', event => { if (sidebar.classList.contains('open') && !sidebar.contains(event.target) && !menuToggle.contains(event.target)) sidebar.classList.remove('open'); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') sidebar.classList.remove('open'); });
+  sidebar.querySelectorAll('.nav-link').forEach(link => link.addEventListener('click', () => sidebar.classList.remove('open')));
   const themeButton = document.getElementById('theme-toggle');
   const renderThemeButton = () => { const dark = document.documentElement.dataset.theme === 'dark'; themeButton.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`; themeButton.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode'); window.lucide?.createIcons(); };
   themeButton.addEventListener('click', () => { const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = next; localStorage.setItem('extol-theme', next); renderThemeButton(); });
