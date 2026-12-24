@@ -8,7 +8,7 @@
 :root[data-theme="dark"] .financial-metric{background:#172438}:root[data-theme="dark"] .financial-detail{background:transparent}
 
 :root[data-theme="dark"] .report-table th{background:#172438;color:#A7B6CA}:root[data-theme="dark"] .report-table td{color:#D6E0ED}:root[data-theme="dark"] .bar.spend{background:#52647C}
-@media print{.sidebar,.topbar,.toolbar,.page-heading button,#export,#print-report{display:none!important}.main-area{margin:0!important}.page-content{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none!important}.table-scroll{overflow:visible!important}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px}.bar-chart{height:180px}}
+@media print{.sidebar,.topbar,.toolbar,.section-filter,.page-heading button,#export,#print-report{display:none!important}.main-area{margin:0!important}.page-content{padding:0!important;max-width:none!important}.card{break-inside:avoid;box-shadow:none!important}.table-scroll{overflow:visible!important}.report-table{font-size:9px}.report-table th,.report-table td{padding:5px}.bar-chart{height:180px}}
 </style></head><body>
 <div id="page-content">
 <div class="page-heading"><div><h2>Performance reports</h2><p>Sales, profitability, stock, patient balances and procurement.</p></div><div class="flex gap-2"><button class="btn" id="print-report"><i data-lucide="printer"></i>Print / Save PDF</button><button class="btn" id="export"><i data-lucide="download"></i>Export CSV</button></div></div>
@@ -63,18 +63,19 @@
 <div class="card report-card"><div class="section-head"><div class="card-title">Gross profit</div><i data-lucide="chart-no-axes-combined" class="muted"></i></div><div class="kpi-value" id="profit">—</div><p class="muted text-xs mt-2" id="profit-note">Calculated from the batch cost recorded when each item was sold.</p><div class="divider my-3"></div><div class="flex justify-between text-sm"><span class="muted">Sales value with known cost</span><b id="profit-sales">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Cost of goods sold</span><b id="profit-cost">—</b></div></div>
 </div>
 <div class="report-grid">
-<div class="card report-card"><div class="section-head"><div class="card-title">Sales by cashier</div></div><div class="table-scroll" id="cashier-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Sales by payment method</div></div><div class="table-scroll" id="payment-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Top-selling medicines</div></div><div class="table-scroll" id="top-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Procurement by supplier</div></div><div class="table-scroll" id="supplier-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Inventory valuation</div></div><div class="kpi-value" id="stock-cost">—</div><p class="muted text-xs mt-1">Current stock value at batch cost</p><div class="flex justify-between text-sm mt-3"><span class="muted">Potential retail value</span><b id="stock-retail">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Available base units</span><b id="stock-units">—</b></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Outstanding patient balances</div></div><div class="table-scroll" id="balance-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Low-stock medicines</div></div><div class="table-scroll" id="low-table"></div></div>
-<div class="card report-card"><div class="section-head"><div class="card-title">Expired / soon-to-expire batches</div></div><div class="table-scroll" id="expiry-table"></div></div>
+<div class="card report-card" id="cashier-section"><div class="section-head"><div class="card-title">Sales by cashier</div><button class="btn" data-print-section type="button">Print section</button></div><div class="toolbar section-filter"><label class="small muted">From <input class="field" id="cashier-from" type="date"></label><label class="small muted">To <input class="field" id="cashier-to" type="date"></label><button class="btn btn-primary" id="cashier-apply" type="button">Apply</button></div><div class="table-scroll" id="cashier-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Sales by payment method</div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="payment-table"></div></div>
+<div class="card report-card" id="top-section"><div class="section-head"><div class="card-title">Top-selling medicines</div><button class="btn" data-print-section type="button">Print section</button></div><div class="toolbar section-filter"><label class="small muted">From <input class="field" id="top-from" type="date"></label><label class="small muted">To <input class="field" id="top-to" type="date"></label><button class="btn btn-primary" id="top-apply" type="button">Apply</button></div><div class="table-scroll" id="top-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Procurement by supplier</div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="supplier-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Inventory valuation</div><button class="btn" data-print-section type="button">Print section</button></div><div class="kpi-value" id="stock-cost">—</div><p class="muted text-xs mt-1">Current stock value at batch cost</p><div class="flex justify-between text-sm mt-3"><span class="muted">Potential retail value</span><b id="stock-retail">—</b></div><div class="flex justify-between text-sm mt-2"><span class="muted">Available base units</span><b id="stock-units">—</b></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Outstanding patient balances</div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="balance-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Low-stock medicines</div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="low-table"></div></div>
+<div class="card report-card"><div class="section-head"><div class="card-title">Expired / soon-to-expire batches</div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="expiry-table"></div></div>
 </div>
-<div class="card mt-4"><div class="section-head"><div><div class="card-title">Supplier payment history</div><div class="muted small mt-1">Cash paid to suppliers during the selected period</div></div></div><div class="table-scroll" id="supplier-payments-table"></div></div>
-<div class="card mt-4"><div class="section-head"><div><div class="card-title">Purchase-order history</div><div class="muted small mt-1">Orders created in the selected date range</div></div></div><div class="table-scroll" id="orders-table"></div></div>
-<p class="muted text-xs mt-4">Historical sales created before batch-cost snapshots were introduced are excluded from gross-profit cost calculations because their original cost at sale time cannot be verified. Current inventory valuation uses remaining stock multiplied by each batch's current recorded cost.</p>
+<div class="card mt-4"><div class="section-head"><div><div class="card-title">Supplier payment history</div><div class="muted small mt-1">Cash paid to suppliers during the selected period</div></div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="supplier-payments-table"></div></div>
+<div class="card mt-4"><div class="section-head"><div><div class="card-title">Purchase-order history</div><div class="muted small mt-1">Orders created in the selected date range</div></div><button class="btn" data-print-section type="button">Print section</button></div><div class="table-scroll" id="orders-table"></div></div>
+<div class="card mt-4" id="report-recent-sales"><div class="section-head"><div><div class="card-title">Recent sales</div><div class="muted small">Search and print sales within a separate date range</div></div><button class="btn" id="print-report-sales" type="button">Print filtered sales</button></div><div class="toolbar section-filter"><input class="field" id="rs-customer" placeholder="Customer"><input class="field" id="rs-cashier" placeholder="Recorded by"><label class="small muted">From <input class="field" id="rs-from" type="date"></label><label class="small muted">To <input class="field" id="rs-to" type="date"></label><label class="small muted">Time <input class="field" id="rs-time" type="time"></label><select class="field" id="rs-payment"><option value="">All payment methods</option><option value="cash">Cash</option><option value="POS">POS</option><option value="transfer">Bank transfer</option><option value="other">Other</option></select><input class="field" id="rs-min" type="number" min="0" step=".01" placeholder="Min amount"><input class="field" id="rs-max" type="number" min="0" step=".01" placeholder="Max amount"><button class="btn" id="rs-apply" type="button">Apply</button></div><div class="table-scroll" id="report-recent-sales-table"></div></div>
+
 </div>
 <script src="/js/api.js"></script><script src="/js/shell.js"></script><script>
 (() => {
@@ -116,6 +117,35 @@
   table('#supplier-payments-table',['Date','PO number','Supplier','Amount','Method','Reference','Recorded by'],(proc.payments||[]).map(x=>'<tr><td>'+dateFmt(x.payment_date)+'</td><td>'+esc(x.po_number)+'</td><td>'+esc(x.supplier)+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.payment_method)+'</td><td>'+esc(x.reference_number||'—')+'</td><td>'+esc(x.recorded_by||'—')+'</td></tr>'));
   table('#orders-table',['PO number','Supplier','Status','Total','Date'],(proc.orders||[]).map(x=>'<tr><td>'+esc(x.po_number)+'</td><td>'+esc(x.supplier)+'</td><td>'+esc(x.status)+'</td><td>'+money(x.total_amount)+'</td><td>'+dateFmt(x.created_at)+'</td></tr>'));
  }
+
+ let reportSales=[];
+ function printHtml(title,html){
+  const w=window.open('','_blank');
+  if(!w){PharmAPI.toast('Allow pop-ups to print reports.','error');return;}
+  w.document.write('<!doctype html><html><head><title>'+title+'</title><style>body{font:12px Arial;padding:20px;color:#111}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:7px;text-align:left}</style></head><body><h2>ExtolPharmacy</h2><h3>'+title+'</h3>'+html+'<script>window.onload=function(){window.print()}<\\/script></body></html>');
+  w.document.close();
+ }
+ async function loadIndependentSection(section){
+  const from=$('#'+section+'-from').value,to=$('#'+section+'-to').value;
+  if(!from||!to||from>to){PharmAPI.toast('Choose a valid date range for this section.','error');return;}
+  const button=$('#'+section+'-apply');button.disabled=true;
+  try{
+   const d=await PharmAPI.api('/api/reports/advanced?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+   const rows=section==='cashier'?(d.sales?.by_cashier||[]).map(x=>'<tr><td>'+esc(x.cashier)+'</td><td>'+num(x.transactions)+'</td><td>'+money(x.revenue)+'</td></tr>'):(d.sales?.top_drugs||[]).map(x=>'<tr><td>'+esc(x.drug)+'</td><td>'+esc(x.sku)+'</td><td>'+num(x.units_sold)+'</td><td>'+money(x.sales_value)+'</td></tr>');
+   table(section==='cashier'?'#cashier-table':'#top-table',section==='cashier'?['Cashier','Transactions','Revenue']:['Medicine','SKU','Units','Sales'],rows);
+  }catch(e){PharmAPI.toast(e.message,'error')}finally{button.disabled=false;}
+ }
+ async function loadRecentSales(){
+  const from=$('#rs-from').value,to=$('#rs-to').value;
+  if(!from||!to||from>to){PharmAPI.toast('Choose a valid date range for recent sales.','error');return;}
+  try{const d=await PharmAPI.api('/api/sales?limit=200');reportSales=d.sales||[];renderRecentSales();}
+  catch(e){PharmAPI.toast(e.message,'error');}
+ }
+ function renderRecentSales(){
+  const customer=$('#rs-customer').value.trim().toLowerCase(),cashier=$('#rs-cashier').value.trim().toLowerCase(),from=$('#rs-from').value,to=$('#rs-to').value,time=$('#rs-time').value,payment=$('#rs-payment').value.toLowerCase(),min=$('#rs-min').value,max=$('#rs-max').value;
+  const rows=reportSales.filter(v=>{const stamp=String(v.created_at||''),day=stamp.slice(0,10),clock=stamp.slice(11,16),amount=Number(v.total_amount||0);return day>=from&&day<=to&&(!customer||String(v.patient_name||'Walk-in').toLowerCase().includes(customer))&&(!cashier||String(v.cashier_name||'').toLowerCase().includes(cashier))&&(!time||clock.startsWith(time))&&(!payment||String(v.payment_method||'').toLowerCase()===payment)&&(!min||amount>=Number(min))&&(!max||amount<=Number(max));});
+  table('#report-recent-sales-table',['Receipt','Customer','Recorded by','Payment','Amount','Date'],rows.map(v=>'<tr><td>'+esc(v.receipt_number)+'</td><td>'+esc(v.patient_name||'Walk-in')+'</td><td>'+esc(v.cashier_name||'—')+'</td><td>'+esc(v.payment_method)+'</td><td>'+money(v.total_amount)+'</td><td>'+esc(new Date(v.created_at).toLocaleString())+'</td></tr>'));
+ }
  function populateFilters(filters){
   const cashier=$('#cashier-filter'),payment=$('#payment-filter');
   const selectedCashier=filters.selected?.cashier_id??cashier.value,selectedPayment=filters.selected?.payment_method??payment.value;
@@ -135,6 +165,15 @@
   const lines=[['ExtolPharmacy Consolidated Financial Report'],['From',$('#from').value],['To',$('#to').value],['Cashier',$('#cashier-filter').selectedOptions[0]?.textContent||'All staff'],['Payment method',$('#payment-filter').selectedOptions[0]?.textContent||'All methods'],[],['Financial summary','Amount'],...Object.entries(report.financial_summary||{}).filter(([k,v])=>typeof v==='number'||v===null).map(([k,v])=>[k,v===null?'Not available':v]),[],['Sales summary','Transactions','Revenue'],['',report.sales.summary.transactions,report.sales.summary.revenue],[],['Cashier','Transactions','Revenue'],...(report.sales.by_cashier||[]).map(x=>[x.cashier,x.transactions,x.revenue]),[],['Payment method','Transactions','Revenue'],...(report.sales.by_payment_method||[]).map(x=>[x.payment_method,x.transactions,x.revenue]),[],['Medicine','SKU','Units sold','Sales value'],...(report.sales.top_drugs||[]).map(x=>[x.drug,x.sku,x.units_sold,x.sales_value]),[],['Supplier','Orders','Spend'],...(report.procurement.by_supplier||[]).map(x=>[x.supplier,x.purchase_orders,x.spend]),[],['Supplier payment date','PO number','Supplier','Amount','Method','Reference','Recorded by'],...(report.procurement.payments||[]).map(x=>[x.payment_date,x.po_number,x.supplier,x.amount,x.payment_method,x.reference_number,x.recorded_by]),[],['Patient','Phone','Unpaid sales','Balance'],...(report.patient_balances||[]).map(x=>[x.patient,x.phone,x.unpaid_sales,x.balance_due])];
   const blob=new Blob([lines.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='extolpharmacy-advanced-report-'+$('#from').value+'-to-'+$('#to').value+'.csv';a.click();URL.revokeObjectURL(a.href);
  }
- $('#apply').onclick=load;$('#export').onclick=csv;$('#print-report').onclick=()=>window.print();load();
+ 
+ $('#cashier-from').value=$('#from').value;$('#cashier-to').value=$('#to').value;
+ $('#top-from').value=$('#from').value;$('#top-to').value=$('#to').value;
+ $('#rs-from').value=$('#from').value;$('#rs-to').value=$('#to').value;
+ $('#cashier-apply').onclick=()=>loadIndependentSection('cashier');$('#top-apply').onclick=()=>loadIndependentSection('top');
+ $('#rs-apply').onclick=loadRecentSales;
+ ['#rs-customer','#rs-cashier','#rs-time','#rs-payment','#rs-min','#rs-max'].forEach(sel=>$(sel).addEventListener('input',renderRecentSales));
+ $('#print-report-sales').onclick=()=>printHtml('Recent sales report',$('#report-recent-sales-table').innerHTML);
+ document.querySelectorAll('[data-print-section]').forEach(btn=>btn.onclick=()=>{const card=btn.closest('.card'),clone=card.cloneNode(true);clone.querySelectorAll('button,.section-filter').forEach(el=>el.remove());printHtml(card.querySelector('.card-title')?.textContent||'Report section',clone.innerHTML);});
+$('#apply').onclick=load;$('#export').onclick=csv;$('#print-report').onclick=()=>window.print();load();loadRecentSales();
 })();
 </script></body></html>
