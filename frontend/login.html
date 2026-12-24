@@ -6,7 +6,7 @@
 <script src="https://unpkg.com/lucide@latest"></script>
 <link rel="stylesheet" href="/css/styles.css">
 <script src="/js/api.js"></script><style>
-body{min-height:100vh;background:linear-gradient(135deg,#F0FDFA,#F8FAFC 48%,#E2E8F0);display:grid;place-items:center;padding:22px}.auth-wrap{width:min(420px,100%)}.auth-brand{display:flex;align-items:center;gap:11px;justify-content:center;margin-bottom:25px}.auth-brand .brand-mark{width:44px;height:44px}.auth-brand strong{font-size:18px}.auth-card{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:27px;box-shadow:0 20px 60px #0F172A0D}.auth-card h1{font-size:22px;margin:0 0 6px;letter-spacing:-.7px}.auth-card>p{font-size:12px;color:#64748B;margin:0 0 22px}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;background:#F1F5F9;padding:4px;border-radius:9px;margin-bottom:20px}.auth-tabs button{border:0;background:transparent;padding:9px;border-radius:7px;font-size:11px;font-weight:700;color:#64748B}.auth-tabs button.active{background:#fff;color:#0F766E;box-shadow:0 1px 3px #0F172A15}.auth-form{display:grid;gap:14px}.auth-foot{text-align:center;color:#94A3B8;font-size:10px;margin-top:20px}
+body{min-height:100vh;background:linear-gradient(135deg,#F0FDFA,#F8FAFC 48%,#E2E8F0);display:grid;place-items:center;padding:22px}.auth-wrap{width:min(420px,100%)}.auth-brand{display:flex;align-items:center;gap:11px;justify-content:center;margin-bottom:25px}.auth-brand .brand-mark{width:44px;height:44px}.auth-brand strong{font-size:18px}.auth-card{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:27px;box-shadow:0 20px 60px #0F172A0D}.auth-card h1{font-size:22px;margin:0 0 6px;letter-spacing:-.7px}.auth-card>p{font-size:12px;color:#64748B;margin:0 0 22px}.auth-tabs{display:grid;grid-template-columns:1fr 1fr;background:#F1F5F9;padding:4px;border-radius:9px;margin-bottom:20px}.auth-tabs button{border:0;background:transparent;padding:9px;border-radius:7px;font-size:11px;font-weight:700;color:#64748B}.auth-tabs button.active{background:#fff;color:#0F766E;box-shadow:0 1px 3px #0F172A15}.auth-form{display:grid;gap:14px}.auth-foot{text-align:center;color:#94A3B8;font-size:10px;margin-top:20px}.auth-submit{display:flex;align-items:center;justify-content:center;gap:9px}.auth-spinner{width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:auth-spin .7s linear infinite}@keyframes auth-spin{to{transform:rotate(360deg)}}.auth-tabs button:disabled,.auth-submit:disabled{opacity:.65;cursor:wait}
 </style></head><body><main class="auth-wrap">
 <div class="auth-brand"><span class="brand-mark"><i data-lucide="cross"></i></span><span><strong>ExtolPharmacy</strong><small style="display:block;color:#94A3B8;font-size:9px;letter-spacing:1px">PHARMACY MANAGEMENT</small></span></div>
 <section class="auth-card"><h1 id="form-title">Welcome back</h1><p id="form-subtitle">Sign in to access your pharmacy workspace.</p>
@@ -16,11 +16,65 @@ body{min-height:100vh;background:linear-gradient(135deg,#F0FDFA,#F8FAFC 48%,#E2E
 <div class="form-group"><label class="field-label">Email address</label><input class="field" name="email" type="email" required autocomplete="username"></div>
 <div class="form-group"><label class="field-label">Password</label><input class="field" name="password" type="password" required minlength="8" autocomplete="current-password"></div>
 
-<button class="btn btn-primary" id="submit-button" type="submit" style="width:100%;padding:12px">Sign in <i data-lucide="arrow-right"></i></button>
+<button class="btn btn-primary auth-submit" id="submit-button" type="submit" style="width:100%;padding:12px"><span id="submit-label">Sign in</span><i data-lucide="arrow-right"></i></button><p id="auth-loading" role="status" aria-live="polite" hidden style="font-size:11px;color:#0F766E;text-align:center;margin:0"></p>
 </form><div style="text-align:right;margin-top:12px" id="forgot-link-wrap"><a href="/forgot-password.html" style="font-size:12px;color:#0F766E;font-weight:600">Forgot password?</a></div><div class="auth-foot">Authorized staff only · ExtolPharmacy</div></section></main>
 <script>
-let mode='login';const form=document.getElementById('auth-form');
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.getElementById('name-field').hidden=mode==='login';document.getElementById('form-title').textContent=mode==='login'?'Welcome back':'Create staff account';document.getElementById('form-subtitle').textContent=mode==='login'?'Sign in to access your pharmacy workspace.':'Submit your details for administrator approval.';document.getElementById('submit-button').innerHTML=mode==='login'?'Sign in':'Create account';}));
-form.addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form).entries());try{const result=await PharmAPI.api('/api/auth/'+mode,{method:'POST',body:data});if(mode==='register'){PharmAPI.toast(result.message||'Registration submitted for approval.','success');form.reset();document.querySelector('[data-tab="login"]').click();return;}PharmAPI.saveSession(result);location.href='/dashboard.html';}catch(err){PharmAPI.toast(err.message,'error');}});
-if(localStorage.getItem('pharmcare_token'))location.replace('/dashboard.html');lucide.createIcons();
+let mode='login';
+let submitting=false;
+const form=document.getElementById('auth-form');
+const submitButton=document.getElementById('submit-button');
+const submitLabel=document.getElementById('submit-label');
+const loadingMessage=document.getElementById('auth-loading');
+const tabs=[...document.querySelectorAll('[data-tab]')];
+function setLoading(active,label=''){
+  submitting=active;
+  submitButton.disabled=active;
+  tabs.forEach(tab=>tab.disabled=active);
+  if(active){
+    submitButton.innerHTML='<span class="auth-spinner" aria-hidden="true"></span><span>'+label+'</span>';
+    loadingMessage.textContent=label+' Please wait while we contact the server…';
+    loadingMessage.hidden=false;
+  }else{
+    submitButton.innerHTML='<span id="submit-label">'+(mode==='login'?'Sign in':'Create account')+'</span>'+(mode==='login'?'<i data-lucide="arrow-right"></i>':'');
+    loadingMessage.hidden=true;
+    loadingMessage.textContent='';
+    window.lucide?.createIcons();
+  }
+}
+tabs.forEach(b=>b.addEventListener('click',()=>{
+  if(submitting)return;
+  mode=b.dataset.tab;
+  tabs.forEach(x=>x.classList.toggle('active',x===b));
+  document.getElementById('name-field').hidden=mode==='login';
+  document.getElementById('form-title').textContent=mode==='login'?'Welcome back':'Create staff account';
+  document.getElementById('form-subtitle').textContent=mode==='login'?'Sign in to access your pharmacy workspace.':'Submit your details for administrator approval.';
+  submitButton.innerHTML=mode==='login'?'<span id="submit-label">Sign in</span><i data-lucide="arrow-right"></i>':'<span id="submit-label">Create account</span>';
+  document.getElementById('forgot-link-wrap').hidden=mode!=='login';
+  window.lucide?.createIcons();
+}));
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(submitting)return;
+  const data=Object.fromEntries(new FormData(form).entries());
+  const action=mode==='login'?'Signing in…':'Creating account…';
+  setLoading(true,action);
+  try{
+    const result=await PharmAPI.api('/api/auth/'+mode,{method:'POST',body:data});
+    if(mode==='register'){
+      PharmAPI.toast(result.message||'Registration submitted for approval.','success');
+      form.reset();
+      tabs.find(tab=>tab.dataset.tab==='login')?.click();
+      return;
+    }
+    PharmAPI.saveSession(result);
+    loadingMessage.textContent='Signed in successfully. Opening your workspace…';
+    location.href='/dashboard.html';
+  }catch(err){
+    PharmAPI.toast(err.message,'error');
+  }finally{
+    setLoading(false);
+  }
+});
+if(localStorage.getItem('pharmcare_token'))location.replace('/dashboard.html');
+window.lucide?.createIcons();
 </script></body></html>
