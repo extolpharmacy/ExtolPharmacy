@@ -23,8 +23,8 @@
 <label class="field-label" for="patient-search">Patient (optional)</label>
 <div style="position:relative">
   <input id="patient-search" class="field" type="search" autocomplete="off" placeholder="Search patient by name or phone…">
-  <div id="patient-results" class="card" style="display:none;position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:240px;overflow:auto;padding:6px"></div>
-</div>
+  <div id="patient-results" class="card" style="display:none;position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;max-height:280px;overflow:auto;padding:6px"></div><button type="button" id="toggle-patient-list" class="btn" aria-label="Show patient list" style="position:absolute;right:4px;top:4px;height:36px;padding:0 10px"><i data-lucide="chevron-down"></i></button>
+</div><div style="margin-top:8px"><button type="button" class="btn" id="add-patient-checkout">Add new patient</button></div>
 <div id="selected-patient" class="small muted" style="margin-top:6px">Walk-in customer — no patient selected.</div>
 <div id="allergy-alert" style="margin-top:10px"></div>
 <div id="cart" style="margin-top:14px"><div class="empty-state">Your cart is empty.</div></div>
@@ -34,7 +34,7 @@
 <div id="payment-hint" class="small muted" style="margin-top:6px">Walk-in customers must pay in full.</div>
 <button id="complete-sale" class="btn btn-primary" style="width:100%;margin-top:14px">Complete sale <i data-lucide="arrow-right"></i></button>
 </section></div>
-<div class="modal-backdrop" id="receipt-modal"><div class="modal"><div class="modal-head"><h3>Sale completed</h3><button class="icon-button" data-close="receipt-modal"><i data-lucide="x"></i></button></div><div id="receipt-content"></div><div class="flex gap-2" style="margin-top:16px"><button class="btn btn-primary" id="print-receipt" type="button" style="flex:1"><i data-lucide="printer"></i> Print receipt</button><button class="btn" type="button" id="new-sale" style="flex:1">New sale</button></div></div></div>
+<div class="modal-backdrop" id="checkout-patient-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Add new patient</h3><button class="icon-button" type="button" data-close="checkout-patient-modal">×</button></div><form id="checkout-patient-form"><div class="form-grid"><div class="form-group full"><label class="field-label">Full name *</label><input class="field" name="full_name" required maxlength="160"></div><div class="form-group"><label class="field-label">Phone</label><input class="field" name="phone" type="tel" maxlength="40"></div><div class="form-group"><label class="field-label">Date of birth</label><input class="field" name="date_of_birth" type="date"></div><div class="form-group full"><label class="field-label">Known allergies</label><textarea class="field" name="allergies" rows="2"></textarea></div><div class="form-group full"><label class="field-label">Chronic conditions</label><textarea class="field" name="chronic_conditions" rows="2"></textarea></div></div><div class="flex justify-end gap-2 mt-5"><button type="button" class="btn" data-close="checkout-patient-modal">Cancel</button><button type="submit" class="btn btn-primary">Save and select patient</button></div></form></div></div><div class="modal-backdrop" id="receipt-modal"><div class="modal"><div class="modal-head"><h3>Sale completed</h3><button class="icon-button" data-close="receipt-modal"><i data-lucide="x"></i></button></div><div id="receipt-content"></div><div class="flex gap-2" style="margin-top:16px"><button class="btn btn-primary" id="print-receipt" type="button" style="flex:1"><i data-lucide="printer"></i> Print receipt</button><button class="btn" type="button" id="new-sale" style="flex:1">New sale</button></div></div></div>
 
 </div><script src="/js/shell.js"></script><script>
 let drugs=[],patients=[],cart=[],selectedPatient=null,lastReceipt=null;
@@ -44,11 +44,11 @@ const patientResults=document.getElementById('patient-results');
 const selectedPatientLabel=document.getElementById('selected-patient');
 function renderPatientResults(){
   const q=patientSearch.value.trim().toLowerCase();
-  if(!q){patientResults.style.display='none';patientResults.innerHTML='';return;}
-  const matches=patients.filter(p=>[p.full_name,p.phone].join(' ').toLowerCase().includes(q)).slice(0,20);
-  patientResults.innerHTML=matches.length?matches.map(p=>`<button type="button" class="cart-row" data-patient="${esc(p.id)}" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer"><span><b>${esc(p.full_name)}</b><span class="muted small" style="display:block">${esc(p.phone||'No phone number')}${p.allergies?' · allergy on file':''}</span></span><i data-lucide="user-round"></i></button>`).join(''):'<div class="empty-state">No matching patients found.</div>';
+  const matches=patients.filter(p=>[p.full_name,p.phone].join(' ').toLowerCase().includes(q)).slice(0,30);
+  patientResults.innerHTML='<button type="button" class="btn btn-primary" id="patient-results-add" style="width:100%;margin-bottom:6px">Add new patient</button>'+(matches.length?matches.map(p=>`<button type="button" class="cart-row" data-patient="${esc(p.id)}" style="width:100%;text-align:left;border:0;background:transparent;cursor:pointer"><span><b>${esc(p.full_name)}</b><span class="muted small" style="display:block">${esc(p.phone||'No phone number')}${p.allergies?' · allergy on file':''}</span></span><i data-lucide="user-round"></i></button>`).join(''):'<div class="empty-state">No matching patients found.</div>');
   patientResults.style.display='block';
   patientResults.querySelectorAll('[data-patient]').forEach(b=>b.onclick=()=>selectPatient(b.dataset.patient));
+  document.getElementById('patient-results-add').onclick=openCheckoutPatientModal;
   if(window.lucide)lucide.createIcons();
 }
 async function selectPatient(id){
@@ -105,6 +105,12 @@ patientSearch.addEventListener('input',()=>{
   renderPatientResults();
 });
 patientSearch.addEventListener('focus',renderPatientResults);
+document.getElementById('toggle-patient-list').addEventListener('click',()=>{if(patientResults.style.display==='block')patientResults.style.display='none';else{patientSearch.focus();renderPatientResults()}});
+function openCheckoutPatientModal(){patientResults.style.display='none';const f=document.getElementById('checkout-patient-form');f.reset();document.getElementById('checkout-patient-modal').classList.add('open');f.elements.full_name.focus()}
+document.getElementById('add-patient-checkout').addEventListener('click',openCheckoutPatientModal);
+document.querySelectorAll('#checkout-patient-modal [data-close]').forEach(b=>b.addEventListener('click',()=>document.getElementById('checkout-patient-modal').classList.remove('open')));
+document.getElementById('checkout-patient-modal').addEventListener('click',e=>{if(e.target.id==='checkout-patient-modal')e.currentTarget.classList.remove('open')});
+document.getElementById('checkout-patient-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled)return;const body=Object.fromEntries(new FormData(form).entries());Object.keys(body).forEach(k=>{if(!body[k])body[k]=null});button.disabled=true;button.textContent='Saving patient…';try{const out=await PharmAPI.api('/api/customers',{method:'POST',body});const patient=out.customer;if(!patient?.id)throw new Error('Patient was saved but no patient record was returned.');patients.unshift(patient);document.getElementById('checkout-patient-modal').classList.remove('open');await selectPatient(patient.id);PharmAPI.toast('Patient added and selected','success')}catch(err){PharmAPI.toast(err.message||'Unable to add patient','error')}finally{button.disabled=false;button.textContent='Save and select patient'}});
 document.addEventListener('click',e=>{
   if(!e.target.closest('#patient-search')&&!e.target.closest('#patient-results'))patientResults.style.display='none';
 });
