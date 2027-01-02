@@ -255,6 +255,56 @@ router.patch('/batches/:id', allowRoles('pharmacist', 'pharmacist'), async (req,
   }
 });
 
+// Explicit drug-scoped batch endpoints used by the inventory editor.
+router.post('/:drugId/batches', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { batch_number, expiry_date, cost_price = 0, quantity = 0, quantity_unit = 'unit', supplier_id = null } = req.body || {};
+    if (!String(batch_number || '').trim() || !expiry_date) return res.status(400).json({ error: 'Batch number and expiry date are required' });
+    const cost = Number(cost_price), qty = Number(quantity);
+    if (!Number.isFinite(cost) || cost < 0 || !Number.isSafeInteger(qty) || qty < 0) return res.status(400).json({ error: 'Cost price and opening quantity must be valid non-negative amounts' });
+    await client.query('BEGIN');
+    const drug = await client.query('SELECT id, units_per_sachet, sachets_per_pack FROM drugs WHERE id=$1 FOR UPDATE', [req.params.drugId]);
+    if (!drug.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Drug not found' }); }
+    const d = drug.rows[0], baseQty = qty ? toBaseUnits(qty, quantity_unit, d.units_per_sachet, d.sachets_per_pack) : 0;
+    const created = await client.query(
+      'INSERT INTO drug_batches (drug_id,batch_number,expiry_date,quantity_remaining,cost_price,supplier_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [req.params.drugId, String(batch_number).trim(), expiry_date, baseQty, cost, supplier_id]
+    );
+    await client.query('COMMIT');
+    return res.status(201).json({ batch: created.rows[0] });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (error.code === '23505') return res.status(409).json({ error: 'That batch number already exists' });
+    return next(error);
+  } finally { client.release(); }
+});
+
+router.patch('/:drugId/batches/:batchId', allowRoles('pharmacist', 'pharmacist'), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { batch_number, expiry_date, cost_price } = req.body || {};
+    if (!String(batch_number || '').trim() || !expiry_date || cost_price === undefined) return res.status(400).json({ error: 'Batch number, expiry date and cost price are required' });
+    const cost = Number(cost_price);
+    if (!Number.isFinite(cost) || cost < 0) return res.status(400).json({ error: 'Cost price must be a non-negative amount' });
+    await client.query('BEGIN');
+    const current = await client.query('SELECT id, drug_id, batch_number FROM drug_batches WHERE id=$1 AND drug_id=$2 FOR UPDATE', [req.params.batchId, req.params.drugId]);
+    if (!current.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Batch not found for this medicine' }); }
+    const batch = current.rows[0];
+    const updated = await client.query('UPDATE drug_batches SET batch_number=$1, expiry_date=$2, cost_price=$3 WHERE id=$4 RETURNING *', [String(batch_number).trim(), expiry_date, cost, req.params.batchId]);
+    const linked = await client.query('UPDATE purchase_order_items SET unit_cost=$1 WHERE drug_id=$2 AND batch_number=$3 RETURNING po_id', [cost, batch.drug_id, batch.batch_number]);
+    for (const orderId of [...new Set(linked.rows.map(row => row.po_id))]) {
+      await client.query('UPDATE purchase_orders po SET total_amount=COALESCE((SELECT SUM(poi.quantity_in_base_units * poi.unit_cost) FROM purchase_order_items poi WHERE poi.po_id=po.id),0) WHERE po.id=$1', [orderId]);
+    }
+    await client.query('COMMIT');
+    return res.json({ batch: updated.rows[0] });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (error.code === '23505') return res.status(409).json({ error: 'That batch number already exists for this medicine' });
+    return next(error);
+  } finally { client.release(); }
+});
+
 router.get('/adjustments', async (req,res,next)=>{
   try {
     const result=await query(`SELECT a.id,a.batch_id,a.drug_id,a.quantity_entered,a.quantity_unit,
